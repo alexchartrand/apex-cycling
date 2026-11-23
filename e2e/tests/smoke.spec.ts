@@ -118,10 +118,12 @@ test.describe("user journey", () => {
   });
 
   test("the main pages render", async () => {
+    // The sidebar lists a hub's own pages (Records…) only once that hub is open, so
+    // Records is reached through Progress.
     for (const [name, path] of [
       ["Log", "/log"],
-      ["Records", "/records"],
       ["Progress", "/progress"],
+      ["Records", "/records"],
     ] as const) {
       await page.getByRole("navigation", { name: "Main navigation" }).getByRole("link", { name }).first().click();
       await expect(page).toHaveURL(new RegExp(`${path}$`));
