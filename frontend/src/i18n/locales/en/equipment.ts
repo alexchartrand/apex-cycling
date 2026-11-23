@@ -62,5 +62,7 @@ export default {
     saved: "Gear saved",
     addBike: "Add a bike to see your cadence.",
     estimate: "Cadence is estimated from the lap speed and assumes you never coast.",
+    rideEstimate: "Cadence is estimated from the recorded speed and assumes you never coast.",
+    rideNoSpeed: "This recording has no speed, so the cadence can't be estimated from the gear.",
   },
 };

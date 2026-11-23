@@ -6,7 +6,7 @@ from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.activities import downsample, fusion_service, metrics_service, service, streams
-from app.activities.kinds import ActivityType, refresh_type
+from app.activities.kinds import CYCLING_TYPE_VALUES, ActivityType, refresh_type
 from app.activities.models import Activity, ActivitySource, ActivityStream
 from app.activities.parsers import ActivityParseError
 from app.activities.schemas import (
@@ -29,6 +29,8 @@ from app.auth.models import User
 from app.core.config import get_settings
 from app.core.rate_limit import limiter
 from app.db.session import get_db
+from app.equipment import service as equipment_service
+from app.equipment.schemas import GearAssignment
 from app.training.models import TrainingEvent
 
 router = APIRouter(prefix="/athletes/{athlete_id}/activities", tags=["activities"])
@@ -157,6 +159,30 @@ async def update_activity(
         if payload.activity_type is not None:
             activity.activity_type = payload.activity_type.value
         refresh_type(activity)
+    await db.commit()
+    return (await _reads(db, [activity]))[0]
+
+
+@router.put("/{activity_id}/gear", response_model=ActivityRead)
+async def set_activity_gear(
+    activity_id: uuid.UUID,
+    payload: GearAssignment,
+    athlete: Athlete = Depends(require_athlete_access),
+    current_user: User = Depends(get_current_user),
+    db: AsyncSession = Depends(get_db),
+) -> ActivityRead:
+    """The gear a ride was ridden in (null = none), for the cadence it implies
+    at the recorded speed. Cycling rides only; a ride linked to a sqorz
+    session uses the session's gear instead."""
+    await _require_data_owner(db, current_user, athlete)
+    activity = await _find(db, athlete, current_user, activity_id)
+    if payload.gear_setup_id is not None and activity.activity_type not in CYCLING_TYPE_VALUES:
+        raise HTTPException(status.HTTP_422_UNPROCESSABLE_ENTITY, "Only a ride has a gear")
+    try:
+        await equipment_service.check_gear(db, athlete.id, payload.gear_setup_id)
+    except equipment_service.UnknownGear:
+        raise HTTPException(status.HTTP_404_NOT_FOUND, "Gear not found") from None
+    activity.gear_setup_id = payload.gear_setup_id
     await db.commit()
     return (await _reads(db, [activity]))[0]
 

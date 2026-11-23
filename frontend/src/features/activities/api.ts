@@ -84,6 +84,14 @@ export function unlinkActivitySession(athleteId: string, activityId: string): Pr
   return apiFetch<Activity>(`${base(athleteId)}/activities/${activityId}/session`, { method: "DELETE" });
 }
 
+/** The gear the ride was ridden in (null = none), for its estimated cadence. */
+export function setActivityGear(athleteId: string, activityId: string, gearId: string | null): Promise<Activity> {
+  return apiFetch<Activity>(`${base(athleteId)}/activities/${activityId}/gear`, {
+    method: "PUT",
+    body: JSON.stringify({ gear_setup_id: gearId }),
+  });
+}
+
 export function getTrainingLoad(athleteId: string, days: number): Promise<TrainingLoad> {
   return apiFetch<TrainingLoad>(`${base(athleteId)}/training-load?days=${days}`);
 }

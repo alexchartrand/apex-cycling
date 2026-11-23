@@ -155,7 +155,7 @@ async def import_activity_file(
             return ImportOutcome("duplicate", same_ride)
         # Strava is the copy of last resort (owner-only, no original file): the
         # athlete's own file replaces it, keeping what they wrote on it.
-        carried = {"rpe": same_ride.rpe, "notes": same_ride.notes}
+        carried = {"rpe": same_ride.rpe, "notes": same_ride.notes, "gear_setup_id": same_ride.gear_setup_id}
         if same_ride.activity_type_manual:
             carried |= {"activity_type": same_ride.activity_type, "activity_type_manual": True}
         name = same_ride.name or name

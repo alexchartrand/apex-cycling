@@ -66,6 +66,11 @@ class Activity(UUIDPrimaryKeyMixin, TimestampMixin, Base):
     clock_offset_s: Mapped[float] = mapped_column(Float, default=0.0, server_default="0")
     session_link_manual: Mapped[bool] = mapped_column(Boolean, default=False, server_default=false())
 
+    # The gear ridden (fixed gear on the track), for the cadence it implies at
+    # the recorded speed when the ride isn't a linked sqorz session (whose own
+    # gear then applies). Nulled when the gear is deleted.
+    gear_setup_id: Mapped[uuid.UUID | None] = mapped_column(ForeignKey("gear_setups.id"), nullable=True)
+
     name: Mapped[str | None] = mapped_column(String(255), nullable=True)
     # The source's own name for the sport (raw); `activity_type` is ours
     # (app/activities/kinds.py), guessed from it on import unless the athlete

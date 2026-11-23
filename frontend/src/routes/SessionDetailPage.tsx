@@ -192,7 +192,7 @@ export function SessionDetailPage() {
               {recording && (
                 <>
                   {recordingPicker}
-                  <RecordingStreams key={recording.id} athleteId={athleteId} activityId={recording.id} session={overlay} />
+                  <RecordingStreams key={recording.id} athleteId={athleteId} activityId={recording.id} type="track_cycling" session={overlay} />
                 </>
               )}
             </div>

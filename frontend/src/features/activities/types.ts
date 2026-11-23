@@ -39,6 +39,8 @@ export interface Activity {
   /** Seconds added to the device's clock to get sqorz time. */
   clock_offset_s: number;
   session_link_manual: boolean;
+  /** The gear ridden (an unlinked ride's own; a linked one uses its session's). */
+  gear_setup_id: string | null;
 }
 
 export type UploadStatus = "created" | "duplicate" | "failed";

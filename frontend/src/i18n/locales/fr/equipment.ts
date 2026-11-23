@@ -66,5 +66,7 @@ export default {
     saved: "Braquet enregistré",
     addBike: "Ajoutez un vélo pour voir votre cadence.",
     estimate: "La cadence est estimée d'après la vitesse au tour et suppose que vous ne roulez jamais en roue libre.",
+    rideEstimate: "La cadence est estimée d'après la vitesse enregistrée et suppose que vous ne roulez jamais en roue libre.",
+    rideNoSpeed: "Cet enregistrement n'a pas de vitesse : la cadence ne peut pas être estimée d'après le braquet.",
   },
 } satisfies LocaleNamespace<typeof en>;

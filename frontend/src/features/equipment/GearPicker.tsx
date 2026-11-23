@@ -19,6 +19,7 @@ export function GearPicker({
   label,
   pending,
   error,
+  disabled,
 }: {
   bikes: Bike[];
   value: string | null;
@@ -27,10 +28,12 @@ export function GearPicker({
   label: string;
   pending?: boolean;
   error?: unknown;
+  /** Read-only even where the page is editable (someone else's ride). */
+  disabled?: boolean;
 }) {
   const { t } = useTranslation("equipment");
   const { toast } = useToast();
-  const canEdit = useCanEdit();
+  const canEdit = useCanEdit() && !disabled;
   const choices = gearChoices(bikes);
 
   if (choices.length === 0 && value == null) {

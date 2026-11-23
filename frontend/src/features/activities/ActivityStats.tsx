@@ -3,6 +3,7 @@ import type { ReactNode } from "react";
 import { useTranslation } from "react-i18next";
 import { StatTile } from "../../components/ui";
 import { useFormat } from "../../i18n/useFormat";
+import { typeFeatures } from "./activityTypes";
 import { mpsToKmh } from "./format";
 import type { Activity, ActivityAnalysis } from "./types";
 
@@ -39,11 +40,11 @@ export function ActivityStats({ activity, analysis }: { activity: Activity; anal
   if (speed != null) {
     add("speed", <StatTile label={t("activity.stats.avgSpeed")} icon={<Gauge aria-hidden />} value={fmt.number(speed, 1)} unit="km/h" />);
   }
-  if (activity.elevation_gain_m != null && activity.elevation_gain_m >= 1) {
+  if (typeFeatures(activity.activity_type).elevation && activity.elevation_gain_m != null && activity.elevation_gain_m >= 1) {
     add("elevation", <StatTile label={t("activity.stats.elevation")} icon={<Mountain aria-hidden />} value={fmt.number(activity.elevation_gain_m, 0)} unit="m" />);
   }
 
-  if (activity.has_power) {
+  if (activity.has_power && typeFeatures(activity.activity_type).power) {
     add(
       "power",
       <StatTile

@@ -19,15 +19,15 @@ export interface StreamRow {
   estCadence?: number | null;
 }
 
-/** Channels the recording carries, in the order they are offered. */
-export function availableChannels(streams: ActivityStreams): Channel[] {
+/** Channels the recording carries, in the order they are offered; `allowed` keeps only those its type charts. */
+export function availableChannels(streams: ActivityStreams, allowed?: readonly Channel[]): Channel[] {
   const channels: Channel[] = [];
   if (streams.power_w) channels.push("power");
   if (streams.heart_rate) channels.push("heartRate");
   if (streams.cadence) channels.push("cadence");
   if (streams.speed_mps) channels.push("speed");
   if (streams.altitude_m) channels.push("altitude");
-  return channels;
+  return allowed ? channels.filter((channel) => allowed.includes(channel)) : channels;
 }
 
 /** Whether distance can be the x axis (it must grow, not just exist). */
@@ -63,6 +63,11 @@ export function withLapSpeed(rows: StreamRow[], laps: LapSpeed[]): StreamRow[] {
     const lap = laps[i];
     return { ...row, sqorzSpeed: lap && lap.fromS <= row.x ? lap.kmh : null };
   });
+}
+
+/** Whether a gearing says anything (a gear for the whole ride or for some effort). */
+export function hasGearing(gearing: Gearing | undefined): gearing is Gearing {
+  return gearing !== undefined && (gearing.sessionDevelopmentM !== null || gearing.efforts.length > 0);
 }
 
 /** Time-axis rows with the cadence the gear implies at the recorded speed (x in seconds). */

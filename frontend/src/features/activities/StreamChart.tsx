@@ -4,10 +4,12 @@ import { useTranslation } from "react-i18next";
 import { axisProps, ChartFrame, ChartTooltip, cursorProps, gridProps } from "../../components/charts";
 import { Card, Checkbox, SegmentedControl } from "../../components/ui";
 import { useFormat } from "../../i18n/useFormat";
-import type { SessionOverlay } from "./sessionOverlay";
+import { typeFeatures } from "./activityTypes";
+import type { Gearing, SessionOverlay } from "./sessionOverlay";
 import {
   availableChannels,
   canUseDistance,
+  hasGearing,
   spanIndexes,
   toRows,
   windowAverage,
@@ -17,7 +19,7 @@ import {
   type Channel,
   type XAxisMode,
 } from "./streamChart";
-import type { ActivityStreams } from "./types";
+import type { ActivityStreams, ActivityType } from "./types";
 
 const CHANNEL_STYLE: Record<Channel, { color: string; height: number }> = {
   power: { color: "var(--chart-1)", height: 200 },
@@ -41,27 +43,46 @@ const SQORZ_SPEED_COLOR = "var(--color-text)";
  * the speed chart, the cadence the gear implies at the recorded speed follows
  * the cadence chart (dashed), the axis reads the session's clock and the chart
  * opens on the session's span.
+ *
+ * The recording's `type` decides the channels charted (no altitude on the
+ * track or in the gym) and whether distance may be the axis. A ride's own
+ * `gearing` (an unlinked track ride with a gear set) gives the estimated
+ * cadence too; a session's gearing wins.
  */
-export function StreamChart({ streams, session }: { streams: ActivityStreams; session?: SessionOverlay }) {
+export function StreamChart({
+  streams,
+  type,
+  session,
+  gearing: rideGearing,
+}: {
+  streams: ActivityStreams;
+  type: ActivityType;
+  session?: SessionOverlay;
+  gearing?: Gearing;
+}) {
   const { t } = useTranslation("activities");
   const fmt = useFormat();
   const [mode, setMode] = useState<XAxisMode>("time");
   const [hidden, setHidden] = useState<Set<Channel>>(new Set());
   const [range, setRange] = useState<[number, number] | null>(null);
 
-  const distanceOk = canUseDistance(streams);
+  const features = typeFeatures(type);
+  const distanceOk = features.distanceAxis && canUseDistance(streams);
   const effectiveMode: XAxisMode = distanceOk ? mode : "time";
   const overlay = effectiveMode === "time" ? session : undefined;
-  const lapSpeed = overlay !== undefined && overlay.laps.length > 0;
-  const estCadence =
-    overlay !== undefined && streams.speed_mps !== null && (overlay.gearing.sessionDevelopmentM !== null || overlay.gearing.efforts.length > 0);
-  const channels = withOverlayChannels(availableChannels(streams), [...(lapSpeed ? ["speed" as const] : []), ...(estCadence ? ["cadence" as const] : [])]);
+  const lapSpeed = overlay !== undefined && overlay.laps.length > 0 && features.channels.includes("speed");
+  const gearing = effectiveMode === "time" ? (overlay?.gearing ?? rideGearing) : undefined;
+  const estCadence = hasGearing(gearing) && streams.speed_mps !== null && features.channels.includes("cadence");
+  const channels = withOverlayChannels(availableChannels(streams, features.channels), [
+    ...(lapSpeed ? ["speed" as const] : []),
+    ...(estCadence ? ["cadence" as const] : []),
+  ]);
   const rows = useMemo(() => {
     let result = toRows(streams, effectiveMode);
     if (overlay && lapSpeed) result = withLapSpeed(result, overlay.laps);
-    if (overlay && estCadence) result = withEstimatedCadence(result, overlay.gearing);
+    if (gearing && estCadence) result = withEstimatedCadence(result, gearing);
     return result;
-  }, [streams, effectiveMode, overlay, lapSpeed, estCadence]);
+  }, [streams, effectiveMode, overlay, lapSpeed, gearing, estCadence]);
   const shown = channels.filter((channel) => !hidden.has(channel));
   const sessionRange = useMemo(() => (overlay ? spanIndexes(rows, overlay) : null), [rows, overlay]);
 

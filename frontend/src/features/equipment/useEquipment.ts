@@ -6,12 +6,12 @@ export function useBikes(athleteId: string) {
   return useQuery({ queryKey: ["bikes", athleteId], queryFn: () => listBikes(athleteId), enabled: athleteId !== "" });
 }
 
-/** Gears feed the session views (estimated cadence) and the aero default bike weight, so those refetch too. */
+/** Gears feed the session and ride views (estimated cadence; a deleted gear leaves them) and the aero default bike weight, so those refetch too. */
 function useInvalidateEquipment(athleteId: string) {
   const queryClient = useQueryClient();
   return () =>
     Promise.all(
-      ["bikes", "session-detail", "session-efforts", "aero-estimate", "aero-tests"].map((key) =>
+      ["bikes", "session-detail", "session-efforts", "activity", "aero-estimate", "aero-tests"].map((key) =>
         queryClient.invalidateQueries({ queryKey: [key, athleteId] }),
       ),
     );

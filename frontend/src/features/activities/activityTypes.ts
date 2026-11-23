@@ -1,5 +1,6 @@
 import { Activity as ActivityIcon, Bike, Dumbbell, Gauge, House, type LucideIcon } from "lucide-react";
 import type { LogItem } from "./logItems";
+import type { Channel } from "./streamChart";
 import type { Activity, ActivityType, ActivityUpdate } from "./types";
 
 /** Every kind of training, in the order pickers and legends show them. */
@@ -17,6 +18,35 @@ const ICONS: Record<ActivityType, LucideIcon> = {
   strength: Dumbbell,
   other: ActivityIcon,
 };
+
+/** What a recording of each type shows: the chart's channels and the analyses that make sense for it. */
+export interface TypeFeatures {
+  /** Stream channels charted (when the recording has them), in order. */
+  channels: readonly Channel[];
+  /** Distance may be the chart's x axis (not in the gym). */
+  distanceAxis: boolean;
+  /** Power zones and the ride's own power curve. */
+  power: boolean;
+  /** A gear can be set on the ride, for the cadence it implies at the recorded speed (fixed gear). */
+  gearing: boolean;
+  /** Elevation gain is worth a stat tile. */
+  elevation: boolean;
+}
+
+const ALL_CHANNELS: readonly Channel[] = ["power", "heartRate", "cadence", "speed", "altitude"];
+
+export const TYPE_FEATURES: Record<ActivityType, TypeFeatures> = {
+  cycling: { channels: ALL_CHANNELS, distanceAxis: true, power: true, gearing: false, elevation: true },
+  track_cycling: { channels: ["power", "heartRate", "cadence", "speed"], distanceAxis: true, power: true, gearing: true, elevation: false },
+  // Zwift and the like simulate a real road, altitude and distance included.
+  indoor_cycling: { channels: ALL_CHANNELS, distanceAxis: true, power: true, gearing: false, elevation: true },
+  strength: { channels: ["heartRate"], distanceAxis: false, power: false, gearing: false, elevation: false },
+  other: { channels: ALL_CHANNELS, distanceAxis: true, power: true, gearing: false, elevation: true },
+};
+
+export function typeFeatures(type: ActivityType): TypeFeatures {
+  return TYPE_FEATURES[type] ?? TYPE_FEATURES.other; // a type newer than this build
+}
 
 export function typeIcon(type: ActivityType): LucideIcon {
   return ICONS[type] ?? ActivityIcon; // a type newer than this build

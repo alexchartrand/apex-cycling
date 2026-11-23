@@ -6,6 +6,7 @@ import {
   parseTypeFilter,
   toggleType,
   typeFilterParam,
+  typeFeatures,
   typeOfLogItem,
 } from "./activityTypes";
 import type { LogItem } from "./logItems";
@@ -72,5 +73,19 @@ describe("weeklyChartRows", () => {
 
   it("leaves out types with no load when showing load", () => {
     expect(weeklyChartRows(weeks, "tss").types).toEqual(["cycling"]);
+  });
+});
+
+describe("typeFeatures", () => {
+  it("gives each type the analyses that make sense for it", () => {
+    for (const type of ["track_cycling", "strength"] as const) expect(typeFeatures(type).channels).not.toContain("altitude");
+    // Indoor software (Zwift…) simulates a road ride: charted like one.
+    expect(typeFeatures("indoor_cycling")).toEqual(typeFeatures("cycling"));
+    expect(ACTIVITY_TYPES.filter((type) => typeFeatures(type).gearing)).toEqual(["track_cycling"]);
+    expect(typeFeatures("strength")).toMatchObject({ power: false, distanceAxis: false, channels: ["heartRate"] });
+  });
+
+  it("falls back to everything for a type newer than this build", () => {
+    expect(typeFeatures("running" as never)).toBe(typeFeatures("other"));
   });
 });

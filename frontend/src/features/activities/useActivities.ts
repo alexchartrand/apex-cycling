@@ -12,6 +12,7 @@ import {
   getPowerProfile,
   getSessionSuggestion,
   getStravaAuthorizeUrl,
+  setActivityGear,
   getStravaStatus,
   getTrainingLoad,
   linkActivitySession,
@@ -269,5 +270,13 @@ export function useDisconnectStrava(athleteId: string) {
       queryClient.setQueryData(["strava", athleteId], status);
       invalidate();
     },
+  });
+}
+
+export function useActivityGear(athleteId: string, activityId: string) {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: (gearId: string | null) => setActivityGear(athleteId, activityId, gearId),
+    onSuccess: (activity) => queryClient.setQueryData(["activity", athleteId, activityId], activity),
   });
 }

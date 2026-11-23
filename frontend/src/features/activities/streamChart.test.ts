@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
-import { availableChannels, canUseDistance, spanIndexes, toRows, windowAverage, withEstimatedCadence, withLapSpeed, withOverlayChannels } from "./streamChart";
+import { TYPE_FEATURES } from "./activityTypes";
+import { availableChannels, canUseDistance, hasGearing, spanIndexes, toRows, windowAverage, withEstimatedCadence, withLapSpeed, withOverlayChannels } from "./streamChart";
 import type { ActivityStreams } from "./types";
 
 const streams: ActivityStreams = {
@@ -17,6 +18,23 @@ const streams: ActivityStreams = {
 describe("availableChannels", () => {
   it("lists only what the recording carries", () => {
     expect(availableChannels(streams)).toEqual(["power", "heartRate", "speed"]);
+  });
+
+  it("keeps only the channels the activity type charts", () => {
+    const full = { ...streams, cadence: [90, 90, 90, 90], altitude_m: [10, 11, 12, 13] };
+    expect(availableChannels(full, TYPE_FEATURES.cycling.channels)).toEqual(["power", "heartRate", "cadence", "speed", "altitude"]);
+    expect(availableChannels(full, TYPE_FEATURES.track_cycling.channels)).toEqual(["power", "heartRate", "cadence", "speed"]);
+    expect(availableChannels(full, TYPE_FEATURES.indoor_cycling.channels)).toContain("altitude");
+    expect(availableChannels(full, TYPE_FEATURES.strength.channels)).toEqual(["heartRate"]);
+  });
+});
+
+describe("hasGearing", () => {
+  it("needs a gear for the ride or some effort", () => {
+    expect(hasGearing(undefined)).toBe(false);
+    expect(hasGearing({ sessionDevelopmentM: null, efforts: [] })).toBe(false);
+    expect(hasGearing({ sessionDevelopmentM: 7, efforts: [] })).toBe(true);
+    expect(hasGearing({ sessionDevelopmentM: null, efforts: [{ fromS: 0, toS: 10, developmentM: 7 }] })).toBe(true);
   });
 });
 

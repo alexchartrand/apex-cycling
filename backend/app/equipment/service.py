@@ -8,6 +8,7 @@ import uuid
 from sqlalchemy import select, update
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.activities.models import Activity
 from app.analysis import physics
 from app.equipment.models import Bike, GearSetup
 from app.equipment.schemas import BikeRead, BikeUpdate, BikeWrite, GearRead, GearUpdate, GearWrite
@@ -120,6 +121,7 @@ async def _detach(db: AsyncSession, gear_id: uuid.UUID) -> None:
     await db.execute(
         update(TrainingLap).where(TrainingLap.effort_gear_setup_id == gear_id).values(effort_gear_setup_id=None)
     )
+    await db.execute(update(Activity).where(Activity.gear_setup_id == gear_id).values(gear_setup_id=None))
 
 
 async def create_gear(
@@ -162,7 +164,8 @@ class UnknownGear(Exception):
     """The gear isn't one of this athlete's."""
 
 
-async def _check_gear(db: AsyncSession, athlete_id: uuid.UUID, gear_id: uuid.UUID | None) -> None:
+async def check_gear(db: AsyncSession, athlete_id: uuid.UUID, gear_id: uuid.UUID | None) -> None:
+    """Raises `UnknownGear` unless the gear is none or one of the athlete's."""
     if gear_id is not None and await _own_gear(db, athlete_id, gear_id) is None:
         raise UnknownGear
 
@@ -182,7 +185,7 @@ async def set_session_gear(
     event = await _event(db, athlete_id, external_event_id)
     if event is None:
         return False
-    await _check_gear(db, athlete_id, gear_id)
+    await check_gear(db, athlete_id, gear_id)
     event.gear_setup_id = gear_id
     await db.commit()
     return True
@@ -200,7 +203,7 @@ async def set_effort_gear(
     efforts = await get_session_efforts(db, athlete_id, external_event_id)
     if efforts is None or not any(effort.lap_ids[0] == first_lap_id for effort in efforts):
         return False
-    await _check_gear(db, athlete_id, gear_id)
+    await check_gear(db, athlete_id, gear_id)
     lap = await db.get(TrainingLap, first_lap_id)
     lap.effort_gear_setup_id = gear_id
     await db.commit()

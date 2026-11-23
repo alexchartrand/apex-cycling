@@ -175,6 +175,38 @@ async def test_coach_reads_gear_but_cannot_set_it_and_strangers_cannot_read_it(c
         assert (await other.get(f"/athletes/{athlete_id}/bikes")).status_code in (403, 404)
 
 
+async def test_a_ride_carries_its_own_gear(client, db_session):
+    """A recording that isn't a sqorz session (a track ride on a head unit only)
+    gets its gear directly; deleting the gear just leaves it without one."""
+    athlete_id = await _setup(client, db_session)
+    activity = (await client.get(f"/athletes/{athlete_id}/activities")).json()[0]
+    assert activity["gear_setup_id"] is None
+    _, gear = await _bike_and_gear(client, athlete_id)
+    url = f"/athletes/{athlete_id}/activities/{activity['id']}/gear"
+
+    resp = await client.put(url, json={"gear_setup_id": gear["id"]})
+    assert resp.status_code == 200, resp.text
+    assert resp.json()["gear_setup_id"] == gear["id"]
+    assert (await client.get(f"/athletes/{athlete_id}/activities/{activity['id']}")).json()["gear_setup_id"] == gear["id"]
+
+    async with _coach_of(db_session, athlete_id) as coach:
+        assert (await coach.put(url, json={"gear_setup_id": None})).status_code == 403
+    async with _other_client() as other:
+        await _signup(other, "other@example.com")
+        other_athlete_id = (await other.get("/athletes/me")).json()["id"]
+        _, theirs = await _bike_and_gear(other, other_athlete_id)
+        assert (await client.put(url, json={"gear_setup_id": theirs["id"]})).status_code == 404
+
+    assert (await client.delete(f"/athletes/{athlete_id}/gears/{gear['id']}")).status_code == 204
+    assert (await client.get(f"/athletes/{athlete_id}/activities/{activity['id']}")).json()["gear_setup_id"] is None
+
+    # A gym session has no gear.
+    await client.patch(f"/athletes/{athlete_id}/activities/{activity['id']}", json={"activity_type": "strength"})
+    _, gear = await _bike_and_gear(client, athlete_id)
+    assert (await client.put(url, json={"gear_setup_id": gear["id"]})).status_code == 422
+    assert (await client.put(url, json={"gear_setup_id": None})).status_code == 200
+
+
 async def test_the_bike_weight_is_the_aero_default(client, db_session):
     athlete_id = await _setup(client, db_session, upload=False)
     bike, gear = await _bike_and_gear(client, athlete_id, weight_kg=7.0)

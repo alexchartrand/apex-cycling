@@ -47,6 +47,8 @@ class ActivityRead(BaseModel):
     external_url: str | None = None
     clock_offset_s: float = 0.0
     session_link_manual: bool = False
+    # The gear ridden (cadence estimated from the recorded speed); an unlinked ride's own.
+    gear_setup_id: uuid.UUID | None = None
 
 
 class ActivityUpdate(BaseModel):
