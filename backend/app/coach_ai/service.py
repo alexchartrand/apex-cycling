@@ -153,7 +153,9 @@ async def run_turn(
     brief = await context.build_brief(db, athlete, locale=locale)
     if conversation.training_plan_id is not None:
         brief["this_conversation_plan_id"] = str(conversation.training_plan_id)
-    system = prompts.system_prompt(kind.value, locale=locale, brief_json=context.to_json(brief), extra=extra)
+    system = prompts.system_prompt(
+        kind.value, locale=locale, brief_json=context.to_json(brief), extra=extra, running=context.runs(brief)
+    )
     ctx = ToolContext(
         db=db,
         athlete=athlete,

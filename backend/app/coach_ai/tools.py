@@ -80,10 +80,17 @@ READ_TOOLS = [
         ["days"],
     ),
     _fn(
+        "get_running_profile",
+        "Best run times per distance (400 m to marathon), critical speed, a threshold-pace suggestion and "
+        "predicted race times over the last N days (runs only).",
+        {"days": {"type": "integer", "minimum": 14, "maximum": 365}},
+        ["days"],
+    ),
+    _fn(
         "list_workouts",
-        "The athlete's workout library and the built-in presets: id, name, tags, minutes, TSS, track or not. "
-        "Optional text search.",
-        {"search": {"type": "string"}},
+        "The athlete's workout library and the built-in presets: id, name, sport (cycling/running), tags, "
+        "minutes, TSS, track or not. Optional text search and sport filter.",
+        {"search": {"type": "string"}, "sport": {"type": "string", "enum": ["cycling", "running"]}},
     ),
     _fn("get_workout", "One library workout or preset with its step tree.", {"workout_id": {"type": "string"}}, ["workout_id"]),
 ]
@@ -94,7 +101,8 @@ PROFILE_TOOL = _fn(
     "weekly hours are not stored here: they go in propose_changes' plan. Fields: available_days and track_days "
     "(ISO weekdays 1=Mon…7=Sun), max_weekday_minutes, max_weekend_minutes, experience (text), "
     "injuries (text, 'none' if none), gym (bool), gym_details (equipment, lifting experience, current lifts: 1RM or recent heavy sets), indoor_trainer (bool), "
-    "power_meter (bool), other (text).",
+    "power_meter (bool), running_km_per_week, longest_run_km, treadmill (bool), heart_rate_monitor (bool), "
+    "other (text).",
     {"fields": {"type": "object"}},
     ["fields"],
 )
@@ -103,10 +111,10 @@ PROPOSE_TOOL = _fn(
     "propose_changes",
     "Propose changes to the calendar. Nothing changes until the athlete accepts. ops is a list of "
     '{"op":"create","date","title","description"?, and either "workout_id" (library/preset) or "workout":'
-    '{"name","description"?,"steps":[…],"save_to_library"?}} | {"op":"update","plan_id", any of date/title/'
+    '{"name","description"?,"sport"?:"cycling"|"running","steps":[…],"save_to_library"?}} | {"op":"update","plan_id", any of date/title/'
     'description/workout_id/workout} | {"op":"skip","plan_id","reason"?} | {"op":"delete","plan_id","reason"?}. '
     "Every session belongs to a training plan. For a new plan give plan = "
-    '{"name","sport":"cycling"|"track_cycling","start_date"?,"end_date"?,"goal_text"?,"goal_date"?,'
+    '{"name","sport":"cycling"|"track_cycling"|"running","start_date"?,"end_date"?,"goal_text"?,"goal_date"?,'
     '"hours_per_week"?,"phases"?:[{"kind":"base"|"build"|"peak"|"taper"|"race"|"recovery"|"transition",'
     '"start","end","focus"?,"hours"?}]}; to work on an existing plan give training_plan_id instead '
     "(the brief's training_plans; a plan with by=coach can't be changed). A create op may name another plan "
@@ -114,8 +122,8 @@ PROPOSE_TOOL = _fn(
     "For a new program also give goal, race and outline (weeks not yet detailed, up to and including the race week: "
     '[{"week_start":"YYYY-MM-DD (a Monday)","focus","hours"?,"notes"?}]). '
     'race = {"name","date","priority":"A"|"B"|"C","location"?,"event_key"?,"start_type"?,"target_time_ms"?}: '
-    "on Accept it goes on the athlete's season calendar (taper countdown) and, with event, start and time, "
-    "becomes their goal. Give it when the program aims at a race the brief doesn't list yet. "
+    "on Accept it goes on the athlete's season calendar (taper countdown) and, with event, start and time "
+    "(a running race: event_key run_5k/run_10k/run_half/run_marathon…, no start), becomes their goal. Give it when the program aims at a race the brief doesn't list yet. "
     "The answer lists errors to fix (then call again) or the proposal id.",
     {
         "summary": {"type": "string", "description": "What changes and why, 1-4 sentences, athlete's language"},
@@ -212,11 +220,13 @@ async def _efforts(ctx: ToolContext, args: dict) -> object:
 async def _workouts(ctx: ToolContext, args: dict) -> object:
     user = await athlete_user(ctx.db, ctx.athlete)
     search = str(args.get("search") or "").strip() or None
-    rows = await list_workouts(ctx.db, user, query=search)
+    sport = args.get("sport") if args.get("sport") in ("cycling", "running") else None
+    rows = await list_workouts(ctx.db, user, query=search, sport=sport)
     return [
         {
             "workout_id": str(w.id),
             "name": w.name,
+            "sport": w.sport,
             "source": w.source.value,
             "tags": w.tags,
             "minutes": round(w.duration_s / 60),
@@ -239,6 +249,7 @@ async def _workout(ctx: ToolContext, args: dict) -> object:
         "workout_id": str(read.id),
         "name": read.name,
         "description": read.description,
+        "sport": read.sport,
         "minutes": round(read.duration_s / 60),
         "tss": round(read.tss) if read.tss is not None else None,
         "steps": [item.model_dump(mode="json", exclude_none=True) for item in read.steps],
@@ -340,6 +351,10 @@ async def run_tool(ctx: ToolContext, name: str, arguments: str) -> str:
             result = await context.load_summary(db, athlete, await context.today_of(db, athlete), weeks=weeks)
         elif name == "get_power_profile":
             result = await context.power_summary(db, athlete, days=_int(args, "days", 14, 365, 90))
+        elif name == "get_running_profile":
+            result = await context.running_summary(db, athlete, days=_int(args, "days", 14, 365, 120)) or {
+                "note": "no runs in that window"
+            }
         elif name == "list_workouts":
             result = await _workouts(ctx, args)
         elif name == "get_workout":

@@ -33,7 +33,9 @@ from app.coach_ai.schemas import (
     UpdateOp,
 )
 from app.db.base import utcnow
+from app.goals.events import is_running_event
 from app.goals.models import Goal
+from app.goals.service import running_baseline_ms
 from app.seasons.models import Competition
 from app.training.records_service import best_entry, get_records_board
 from app.planning.models import PlannedSession, PlanStatus
@@ -136,6 +138,35 @@ def _snapshot(plan: PlannedSession, thresholds: structure.Thresholds) -> PlanSna
     )
 
 
+def _session_plan_sport(result: "Checked", payload: ProposalPayload, op, plan: PlannedSession | None) -> str | None:
+    """The sport of the training plan the session goes in, when known."""
+    if isinstance(op, CreateOp) and op.training_plan_id is not None:
+        other = result.other_plans.get(op.training_plan_id)
+        return other.sport if other else None
+    if plan is not None and plan.training_plan_id is not None:
+        if result.target is not None and plan.training_plan_id == result.target.id:
+            return result.target.sport
+        other = result.other_plans.get(plan.training_plan_id)
+        return other.sport if other else None
+    if result.target is not None:
+        return result.target.sport
+    return payload.plan.sport if payload.plan is not None else None
+
+
+def _sport_conflict(resolved: "_Resolved", plan_sport: str | None) -> str | None:
+    """A run in a cycling plan, or a ride (power, track steps) in a running one;
+    a gym session (RPE only) fits any plan."""
+    if plan_sport is None:
+        return None
+    if resolved.sport == "running" and plan_sport != "running":
+        return f"“{resolved.name}” is a running workout and the plan is a {plan_sport} plan"
+    if plan_sport == "running" and resolved.sport != "running":
+        steps = list(structure.expand(resolved.steps))
+        if any(step.power is not None or step.is_track or step.cadence is not None for step in steps):
+            return f"“{resolved.name}” is a cycling workout and the plan is a running plan"
+    return None
+
+
 async def check(
     db: AsyncSession,
     athlete: Athlete,
@@ -213,11 +244,13 @@ async def check(
                     continue
                 resolved = _Resolved(read.name, list(read.steps), read.id, read.sport)
             elif op.workout is not None:
-                resolved = _Resolved(
-                    op.workout.name, list(op.workout.steps), None, structure.infer_sport(op.workout.steps)
-                )
+                resolved = _Resolved(op.workout.name, list(op.workout.steps), None, op.workout.sport)
             if resolved is not None:
                 result.workouts[index] = resolved
+                plan_sport = _session_plan_sport(result, payload, op, plan)
+                if (conflict := _sport_conflict(resolved, plan_sport)) is not None:
+                    result.errors.append(f"{where}: {conflict}")
+                    continue
 
             steps = resolved.steps if resolved else (_ITEMS.validate_python(plan.workout) if plan and plan.workout else None)
             sport = resolved.sport if resolved else (plan.sport if plan else None)
@@ -584,6 +617,7 @@ async def accept(db: AsyncSession, athlete: Athlete, proposal: AiProposal) -> li
                 name=resolved.name,
                 description=op.workout.description,
                 tags=["ai"],
+                sport=resolved.sport,
                 steps=_ITEMS.dump_python(resolved.steps, mode="json", exclude_none=True),
                 created_by_ai=True,
             )
@@ -602,6 +636,7 @@ async def accept(db: AsyncSession, athlete: Athlete, proposal: AiProposal) -> li
                 targets=[],
                 workout=_ITEMS.dump_python(resolved.steps, mode="json", exclude_none=True),
                 source_workout_id=source_id,
+                sport=resolved.sport,
                 training_plan_id=op.training_plan_id or (plan_row.id if plan_row else None),
             )
             db.add(plan)
@@ -619,6 +654,7 @@ async def accept(db: AsyncSession, athlete: Athlete, proposal: AiProposal) -> li
             if resolved is not None:
                 plan.workout = _ITEMS.dump_python(resolved.steps, mode="json", exclude_none=True)
                 plan.source_workout_id = source_id
+                plan.sport = resolved.sport
                 plan.targets = []
             plan.ai_proposal_id = proposal.id
             await plan_changed(db, plan)
@@ -668,7 +704,7 @@ def _refine_plan(
         # The athlete's own plan keeps the race and time goal they chose on it (or none).
         competition, goal = race
         plan.competition_id = competition.id
-        if goal is not None and plan.sport == "track_cycling":
+        if goal is not None and plan.sport in ("track_cycling", "running"):
             plan.goal_id = goal.id
     if plan.created_by_ai and plan.competition_id is None:
         # A plan the AI extends past its end grows with it (one aiming at a race ends there).
@@ -711,23 +747,31 @@ async def _add_race(db: AsyncSession, athlete: Athlete, payload: ProposalPayload
         return competition, None
     if competition.goal_id is not None:
         return competition, await db.get(Goal, competition.goal_id)
+    run = is_running_event(race.event_key)
+    start = None if run else race.start_type.value
     goal = await db.scalar(
         select(Goal).where(
             Goal.athlete_id == athlete.id,
             Goal.event_key == race.event_key,
-            Goal.start_type == race.start_type.value,
+            Goal.start_type.is_(None) if run else Goal.start_type == start,
             Goal.target_date == race.date,
         ).limit(1)
     )
     if goal is None:
-        baseline = best_entry(await get_records_board(db, athlete.id), race.event_key, race.start_type, None)
+        if run:
+            from app.coach_ai.context import ai_viewer  # context imports this module
+
+            baseline_ms = await running_baseline_ms(db, athlete, ai_viewer(), race.event_key)
+        else:
+            baseline = best_entry(await get_records_board(db, athlete.id), race.event_key, race.start_type, None)
+            baseline_ms = baseline.time_ms if baseline else None
         goal = Goal(
             athlete_id=athlete.id,
             event_key=race.event_key,
-            start_type=race.start_type.value,
+            start_type=start,
             target_time_ms=race.target_time_ms,
             target_date=race.date,
-            baseline_ms=baseline.time_ms if baseline else None,
+            baseline_ms=baseline_ms,
         )
         db.add(goal)
         await db.flush()

@@ -14,12 +14,14 @@ from datetime import date, datetime, timedelta, timezone
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.activities.kinds import is_running
 from app.activities.metrics_service import (
     _metric_rows,
     athlete_timezone,
     best_power_curve,
     local_day,
     power_profile,
+    running_profile,
     thresholds_on,
     training_load,
     visible_conditions,
@@ -147,6 +149,7 @@ async def recent_training(db: AsyncSession, athlete: Athlete, start: date, end: 
             continue
         if activity.training_event_id:
             linked_events.add(activity.training_event_id)
+        run = is_running(activity.activity_type)
         entry = {
             "date": day.isoformat(),
             "type": activity.activity_type,
@@ -154,7 +157,9 @@ async def recent_training(db: AsyncSession, athlete: Athlete, start: date, end: 
             "minutes": _round((activity.moving_s or activity.elapsed_s) / 60),
             "km": _round(activity.distance_m / 1000, 1) if activity.distance_m else None,
             "tss": _round(activity.tss),
-            "np_w": _round(activity.normalized_power_w),
+            "np_w": None if run else _round(activity.normalized_power_w),
+            "pace": pace_text(activity.avg_speed_mps) if run else None,
+            "gap": pace_text(activity.avg_gap_mps) if run and activity.activity_type != "treadmill" else None,
             "avg_hr": _round(activity.avg_heart_rate),
             "rpe": activity.rpe,
             "notes": (activity.notes or "")[:300] or None,
@@ -246,6 +251,38 @@ async def power_summary(db: AsyncSession, athlete: Athlete, *, days: int = 90) -
     }
 
 
+def pace_text(speed_mps: float | None) -> str | None:
+    """4:35/km."""
+    if not speed_mps or speed_mps <= 0:
+        return None
+    seconds = round(1000 / speed_mps)
+    return f"{seconds // 60}:{seconds % 60:02d}/km"
+
+
+def _duration_text(seconds: float) -> str:
+    total = round(seconds)
+    hours, rest = divmod(total, 3600)
+    minutes, secs = divmod(rest, 60)
+    return f"{hours}:{minutes:02d}:{secs:02d}" if hours else f"{minutes}:{secs:02d}"
+
+
+async def running_summary(db: AsyncSession, athlete: Athlete, *, days: int = 120) -> dict | None:
+    """Best runs, critical speed, threshold suggestion and race predictions;
+    None when there is no run in the window."""
+    profile = await running_profile(db, athlete, ai_viewer(), days=days)
+    if not profile.best_efforts:
+        return None
+    return {
+        "days": days,
+        "best_efforts": {p.distance_key: _duration_text(p.time_s) for p in profile.best_efforts},
+        "critical_speed_pace": pace_text(profile.critical_speed.cs_mps) if profile.critical_speed else None,
+        "threshold_pace_suggestion": pace_text(1000 / profile.threshold_pace_suggestion.threshold_pace_s_per_km)
+        if profile.threshold_pace_suggestion
+        else None,
+        "predicted": {p.distance_key: _duration_text(p.time_s) for p in profile.predictions},
+    }
+
+
 async def records_summary(db: AsyncSession, athlete: Athlete) -> list[dict]:
     best: dict[tuple[str, str], dict] = {}
     for entry in await get_records_board(db, athlete.id):
@@ -321,7 +358,7 @@ async def build_brief(db: AsyncSession, athlete: Athlete, *, locale: str) -> dic
         goals.append(
             {
                 "event": goal.event_key,
-                "start": goal.start_type.value,
+                "start": goal.start_type.value if goal.start_type else None,
                 "target": ms_text(goal.target_time_ms),
                 "target_date": goal.target_date.isoformat(),
                 "best": ms_text(goal.best.time_ms) if goal.best else None,
@@ -357,11 +394,18 @@ async def build_brief(db: AsyncSession, athlete: Athlete, *, locale: str) -> dic
             "ftp_set_on": metrics["ftp_w"].effective_date.isoformat() if metrics["ftp_w"] else None,
             "max_hr": metrics["max_hr"].value if metrics["max_hr"] else None,
             "resting_hr": metrics["resting_hr"].value if metrics["resting_hr"] else None,
+            "threshold_pace": pace_text(1000 / metrics["threshold_pace_s_per_km"].value)
+            if metrics["threshold_pace_s_per_km"]
+            else None,
+            "lthr": metrics["lthr"].value if metrics["lthr"] else None,
+            # What the athlete says they do (null = not chosen).
+            "sports": athlete.sports,
         },
         "intake": profile_row.answers if profile_row else {},
         "training_plans": await training_plans_summary(db, athlete, today),
         "load": await load_summary(db, athlete, today),
         "power": await power_summary(db, athlete),
+        "running": await running_summary(db, athlete),
         "records": await records_summary(db, athlete),
         "goals": goals,
         "competitions": competitions,
@@ -370,3 +414,13 @@ async def build_brief(db: AsyncSession, athlete: Athlete, *, locale: str) -> dic
         "recent_training": await recent_training(db, athlete, today - timedelta(days=21), today),
         "gears": [g.label for g in await _gears(db, athlete.id)],
     }
+
+
+def runs(brief: dict) -> bool:
+    """Whether the athlete runs: says so, has a running plan, or ran lately."""
+    sports = brief.get("athlete", {}).get("sports") or []
+    return (
+        "running" in sports
+        or brief.get("running") is not None
+        or any(plan.get("sport") == "running" for plan in brief.get("training_plans", []))
+    )

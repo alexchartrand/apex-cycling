@@ -260,7 +260,7 @@ async def _competition_reads(
                 goal=CompetitionGoal(
                     id=goal.id,
                     event_key=goal.event_key,
-                    start_type=StartType(goal.start_type),
+                    start_type=StartType(goal.start_type) if goal.start_type else None,
                     target_time_ms=goal.target_time_ms,
                 )
                 if goal

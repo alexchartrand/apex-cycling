@@ -6,10 +6,10 @@ from pydantic import BaseModel, Field, field_validator, model_validator
 
 from app.coach_ai.models import ConversationKind, ProposalKind, ProposalStatus, ReportKind
 from app.planning.models import PlanStatus
-from app.training.distances import STANDARD_EVENTS_BY_KEY
+from app.goals.events import MAX_TARGET_MS, check_event, is_running_event
 from app.training.efforts import StartType
 from app.training_plans.schemas import OutlineWeek, Phase, Sport
-from app.workouts.schemas import WorkoutEstimate, WorkoutItem, check_steps
+from app.workouts.schemas import WorkoutEstimate, WorkoutItem, WorkoutSport, check_sport, check_steps
 
 
 Day = date  # for fields named `date`, which would shadow the type
@@ -39,6 +39,11 @@ class CoachProfile(BaseModel):
     gym_details: str | None = Field(default=None, max_length=500)
     indoor_trainer: bool | None = None
     power_meter: bool | None = None
+    # Running: current weekly volume, the longest recent run, treadmill, heart-rate strap / watch.
+    running_km_per_week: float | None = Field(default=None, ge=0, le=300)
+    longest_run_km: float | None = Field(default=None, ge=0, le=200)
+    treadmill: bool | None = None
+    heart_rate_monitor: bool | None = None
     other: str | None = Field(default=None, max_length=1000)
 
     _clean = field_validator("experience", "injuries", "gym_details", "other")(_blank_is_none)
@@ -79,10 +84,20 @@ class ProposedWorkout(BaseModel):
 
     name: str = Field(min_length=1, max_length=120)
     description: str | None = Field(default=None, max_length=2000)
+    # Left out: running when a step has a pace target, else cycling.
+    sport: WorkoutSport | None = None
     steps: list[WorkoutItem] = Field(min_length=1, max_length=50)
     save_to_library: bool = False
 
     _check_steps = field_validator("steps")(check_steps)
+
+    @model_validator(mode="after")
+    def _check_sport(self) -> "ProposedWorkout":
+        from app.workouts.structure import infer_sport  # structure imports the workout schemas
+
+        self.sport = self.sport or infer_sport(self.steps)
+        check_sport(self.sport, self.steps)
+        return self
 
 
 class _WithWorkout(BaseModel):
@@ -151,7 +166,8 @@ class ProposalPlan(BaseModel):
 class ProposalRace(BaseModel):
     """The race a program aims at. On Accept it goes on the season calendar
     (a `Competition`, so the taper countdown follows) and, with an event, a
-    start and a time, becomes a `Goal` tied to it."""
+    start and a time — or a running distance (`run_10k`…) and a time —
+    becomes a `Goal` tied to it."""
 
     name: str = Field(min_length=1, max_length=120)
     date: Day
@@ -159,22 +175,20 @@ class ProposalRace(BaseModel):
     location: str | None = Field(default=None, max_length=120)
     event_key: str | None = None
     start_type: StartType | None = None
-    target_time_ms: int | None = Field(default=None, gt=0, le=7_200_000)
+    target_time_ms: int | None = Field(default=None, gt=0, le=MAX_TARGET_MS)
 
     @model_validator(mode="after")
     def _event(self) -> "ProposalRace":
         if self.event_key is None:
             return self
-        event = STANDARD_EVENTS_BY_KEY.get(self.event_key)
-        if event is None:
-            raise ValueError(f"Unknown event {self.event_key!r}")
-        if self.start_type is not None and self.start_type not in event.start_types:
-            raise ValueError(f"{self.event_key} has no {self.start_type.value} start")
+        check_event(self.event_key, self.start_type, start_required=False)
         return self
 
     @property
     def makes_goal(self) -> bool:
-        return self.event_key is not None and self.start_type is not None and self.target_time_ms is not None
+        if self.event_key is None or self.target_time_ms is None:
+            return False
+        return is_running_event(self.event_key) or self.start_type is not None
 
 
 class ProposalPayload(BaseModel):

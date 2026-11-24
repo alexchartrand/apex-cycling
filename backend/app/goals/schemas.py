@@ -4,11 +4,12 @@ from typing import Literal
 
 from pydantic import BaseModel, Field, field_validator, model_validator
 
-from app.training.distances import STANDARD_EVENTS_BY_KEY
+from app.goals.events import MAX_TARGET_MS, check_event
 from app.training.efforts import StartType
 
-# Why there is no predicted time, most fundamental first.
-PredictionProblem = Literal["no_track", "no_track_length", "no_weight", "no_power", "no_cda"]
+# Why there is no predicted time, most fundamental first ("no_runs": a running
+# goal without a recent run long enough to extrapolate from).
+PredictionProblem = Literal["no_track", "no_track_length", "no_weight", "no_power", "no_cda", "no_runs"]
 
 
 def _blank_is_none(value: str | None) -> str | None:
@@ -17,9 +18,11 @@ def _blank_is_none(value: str | None) -> str | None:
 
 
 class GoalWrite(BaseModel):
+    """A track event needs its start; a running distance (`run_5k`…) has none."""
+
     event_key: str
-    start_type: StartType
-    target_time_ms: int = Field(gt=0, le=7_200_000)
+    start_type: StartType | None = None
+    target_time_ms: int = Field(gt=0, le=MAX_TARGET_MS)
     target_date: date
     # Null = on any track.
     track_id: uuid.UUID | None = None
@@ -31,11 +34,7 @@ class GoalWrite(BaseModel):
 
     @model_validator(mode="after")
     def _check_event(self) -> "GoalWrite":
-        event = STANDARD_EVENTS_BY_KEY.get(self.event_key)
-        if event is None:
-            raise ValueError(f"Unknown event {self.event_key!r}")
-        if self.start_type not in event.start_types:
-            raise ValueError(f"{self.event_key} has no {self.start_type.value} start")
+        check_event(self.event_key, self.start_type)
         return self
 
 
@@ -44,7 +43,7 @@ class GoalUpdate(BaseModel):
     fixed (set a new goal for another one); `track_id` null = any track,
     `bike_id` null = the aero test's bike."""
 
-    target_time_ms: int | None = Field(default=None, gt=0, le=7_200_000)
+    target_time_ms: int | None = Field(default=None, gt=0, le=MAX_TARGET_MS)
     target_date: date | None = None
     track_id: uuid.UUID | None = None
     bike_id: uuid.UUID | None = None
@@ -81,10 +80,21 @@ class GoalPrediction(BaseModel):
     bike_kg: float
 
 
+class RunGoalPrediction(BaseModel):
+    """A running goal's time from the best recent effort nearest its distance (Riegel)."""
+
+    time_ms: int
+    source_distance_key: str
+    source_time_s: float
+    source_on: datetime
+
+
 class GoalRead(BaseModel):
     id: uuid.UUID
     event_key: str
-    start_type: StartType
+    # cycling (track) or running (`run_<key>`, no start).
+    sport: Literal["track_cycling", "running"] = "track_cycling"
+    start_type: StartType | None
     track_id: uuid.UUID | None
     track_name: str | None
     bike_id: uuid.UUID | None
@@ -102,4 +112,5 @@ class GoalRead(BaseModel):
     progress: float | None
     days_left: int
     prediction: GoalPrediction | None
+    run_prediction: RunGoalPrediction | None = None
     prediction_problem: PredictionProblem | None

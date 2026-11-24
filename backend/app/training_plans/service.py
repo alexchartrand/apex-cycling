@@ -17,6 +17,7 @@ from app.activities.metrics_service import athlete_timezone, local_day
 from app.athletes.coaching import speaks_for_athlete
 from app.athletes.models import Athlete
 from app.auth.models import User
+from app.goals.events import is_running_event
 from app.goals.models import Goal
 from app.planning.models import PlannedSession, PlanStatus
 from app.planning.push import plan_changed
@@ -73,11 +74,20 @@ async def _may_edit(db: AsyncSession, viewer: User, athlete: Athlete, plan: Trai
     return plan.created_by_ai and await _is_active_coach(db, viewer, athlete)
 
 
-async def _check_links(db: AsyncSession, athlete: Athlete, goal_id: uuid.UUID | None, race_id: uuid.UUID | None) -> None:
-    """Raises `UnknownGoal` / `UnknownRace` for one that isn't this athlete's."""
+async def _check_links(
+    db: AsyncSession,
+    athlete: Athlete,
+    goal_id: uuid.UUID | None,
+    race_id: uuid.UUID | None,
+    sport: str | None = None,
+) -> None:
+    """Raises `UnknownGoal` / `UnknownRace` for one that isn't this athlete's
+    (or a goal of the other sport: a running goal for a running plan)."""
     if goal_id is not None:
         goal = await db.get(Goal, goal_id)
         if goal is None or goal.athlete_id != athlete.id:
+            raise UnknownGoal
+        if sport is not None and is_running_event(goal.event_key) != (sport == "running"):
             raise UnknownGoal
     if race_id is not None:
         race = await db.get(Competition, race_id)
@@ -129,7 +139,7 @@ async def _reads(
                 goal=PlanGoal(
                     id=goal.id,
                     event_key=goal.event_key,
-                    start_type=StartType(goal.start_type),
+                    start_type=StartType(goal.start_type) if goal.start_type else None,
                     target_time_ms=goal.target_time_ms,
                     target_date=goal.target_date,
                 )
@@ -198,7 +208,7 @@ def _stored(payload: TrainingPlanWrite) -> dict:
 
 async def create_plan(db: AsyncSession, athlete: Athlete, viewer: User, payload: TrainingPlanWrite) -> TrainingPlanRead:
     """Raises `UnknownGoal`, `UnknownRace`."""
-    await _check_links(db, athlete, payload.goal_id, payload.competition_id)
+    await _check_links(db, athlete, payload.goal_id, payload.competition_id, payload.sport)
     plan = TrainingPlan(athlete_id=athlete.id, created_by_user_id=viewer.id, **_stored(payload))
     db.add(plan)
     await db.commit()
@@ -233,7 +243,7 @@ async def update_plan(
     if not await _may_edit(db, viewer, athlete, plan, await speaks_for_athlete(db, viewer, athlete)):
         raise NotAllowed
     merged = TrainingPlanWrite.model_validate({**as_write(plan), **payload.model_dump(exclude_unset=True)})
-    await _check_links(db, athlete, merged.goal_id, merged.competition_id)
+    await _check_links(db, athlete, merged.goal_id, merged.competition_id, merged.sport)
     for field, value in _stored(merged).items():
         setattr(plan, field, value)
     await db.commit()

@@ -130,7 +130,7 @@ class CompetitionUpdate(BaseModel):
 class CompetitionGoal(BaseModel):
     id: uuid.UUID
     event_key: str
-    start_type: StartType
+    start_type: StartType | None
     target_time_ms: int
 
 

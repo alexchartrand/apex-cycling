@@ -93,8 +93,8 @@ class TrainingPlanWrite(BaseModel):
             raise ValueError("A plan lasts a year at most")
         if self.goal_date is not None and not (self.start_date <= self.goal_date <= self.end_date):
             raise ValueError("The goal date lies within the plan")
-        if self.goal_id is not None and self.sport != "track_cycling":
-            raise ValueError("A time goal goes with a track cycling plan")
+        if self.goal_id is not None and self.sport not in ("track_cycling", "running"):
+            raise ValueError("A time goal goes with a track cycling or running plan")
         self.phases = check_phases(self.phases, self.start_date, self.end_date)
         self.weeks = sorted(
             {w.week_start: w for w in self.weeks if w.week_start + timedelta(days=6) >= self.start_date}.values(),
@@ -143,7 +143,7 @@ class PhaseSuggestionRequest(BaseModel):
 class PlanGoal(BaseModel):
     id: uuid.UUID
     event_key: str
-    start_type: StartType
+    start_type: StartType | None
     target_time_ms: int
     target_date: date
 

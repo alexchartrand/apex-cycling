@@ -11,6 +11,7 @@ of the load and the bests (`visible_conditions`, records from sqorz only).
 """
 
 import uuid
+from dataclasses import dataclass
 from datetime import date, timedelta
 
 from pydantic import BaseModel
@@ -22,7 +23,8 @@ from app.athletes.models import Athlete, CoachAthlete, CoachAthleteStatus
 from app.auth.models import User
 from app.connections.models import IngestionRun, IngestionRunStatus, TransponderAssignment, DataSourceConnection
 from app.goals.models import Goal
-from app.goals.service import progress_towards
+from app.goals.events import distance_key, is_running_event
+from app.goals.service import progress_towards, running_bests
 from app.planning.models import PlannedSession, PlanStatus
 from app.seasons import planning as race_planning
 from app.seasons.models import Competition
@@ -75,7 +77,7 @@ class PlanCompliance(BaseModel):
 class GoalProgress(BaseModel):
     goal_id: uuid.UUID
     event_key: str
-    start_type: StartType
+    start_type: StartType | None  # none for a running distance
     target_time_ms: int
     target_date: date
     days_left: int
@@ -195,28 +197,40 @@ async def _plan_compliance(
     return result
 
 
+@dataclass(frozen=True)
+class _Best:
+    time_ms: int
+
+
 async def _goal_progress(db: AsyncSession, athlete_ids: list[uuid.UUID], today: date) -> dict[uuid.UUID, GoalProgress]:
     goals_by_athlete: dict[uuid.UUID, list[Goal]] = {}
     for goal in await db.scalars(select(Goal).where(Goal.athlete_id.in_(athlete_ids)).order_by(Goal.target_date)):
         goals_by_athlete.setdefault(goal.athlete_id, []).append(goal)
 
     result = {}
+    runs = await running_bests(db, list(goals_by_athlete))
     for athlete_id, goals in goals_by_athlete.items():
         board = await get_records_board(db, athlete_id)
         reads = []
         for goal in goals:
-            best = best_entry(board, goal.event_key, goal.start_type, goal.track_id)
+            if is_running_event(goal.event_key):
+                seconds = runs.get((athlete_id, distance_key(goal.event_key)))
+                best_ms = round(seconds * 1000) if seconds is not None else None
+            else:
+                entry = best_entry(board, goal.event_key, goal.start_type, goal.track_id)
+                best_ms = entry.time_ms if entry else None
+            best = _Best(best_ms) if best_ms is not None else None
             reads.append(
                 GoalProgress(
                     goal_id=goal.id,
                     event_key=goal.event_key,
-                    start_type=StartType(goal.start_type),
+                    start_type=StartType(goal.start_type) if goal.start_type else None,
                     target_time_ms=goal.target_time_ms,
                     target_date=goal.target_date,
                     days_left=(goal.target_date - today).days,
-                    best_ms=best.time_ms if best else None,
+                    best_ms=best_ms,
                     progress=progress_towards(goal, best),
-                    achieved=best is not None and best.time_ms <= goal.target_time_ms,
+                    achieved=best_ms is not None and best_ms <= goal.target_time_ms,
                 )
             )
         open_goals = [g for g in reads if not g.achieved and g.days_left >= 0]
