@@ -136,6 +136,8 @@ function StepCard({ step, shared, first, last }: { step: DraftStep; shared: Shar
   const name = step.label.trim() || t(`kinds.${step.kind}`);
   const powerSuffix = step.powerUnit === "watts" ? t("units.w") : "%";
   const running = shared.sport === "running";
+  const cycling = shared.sport === "cycling";
+  const gym = shared.sport === "strength";
   const paceSuffix = step.paceUnit === "s_per_km" ? t("units.perKm") : "%";
   const hrSuffix = step.hrUnit === "bpm" ? t("units.bpm") : "%";
   const cadenceUnit = running ? t("units.spm") : t("units.rpm");
@@ -170,8 +172,8 @@ function StepCard({ step, shared, first, last }: { step: DraftStep; shared: Shar
         <div className="workout-editor__group">
           <Select label={t("editor.length")} value={step.lengthMode} onChange={(e) => set({ lengthMode: e.target.value as LengthMode })}>
             <option value="time">{t("editor.lengthModes.time")}</option>
-            <option value="distance">{t("editor.lengthModes.distance")}</option>
-            {(!running || step.lengthMode === "laps") && <option value="laps">{t("editor.lengthModes.laps")}</option>}
+            {(!gym || step.lengthMode === "distance") && <option value="distance">{t("editor.lengthModes.distance")}</option>}
+            {(cycling || step.lengthMode === "laps") && <option value="laps">{t("editor.lengthModes.laps")}</option>}
             <option value="open">{step.eventKey ? t("editor.lengthModes.event") : t("editor.lengthModes.open")}</option>
           </Select>
           {step.lengthMode === "time" && (
@@ -260,8 +262,8 @@ function StepCard({ step, shared, first, last }: { step: DraftStep; shared: Shar
           )}
         </div>
 
-        {/* A run's power (Stryd, a watch) only when it already has a power target. */}
-        {(!running || step.powerUnit !== "") && (
+        {/* A run's power (Stryd, a watch) only when it already has a power target; a gym session has none. */}
+        {(cycling || step.powerUnit !== "") && (
         <div className="workout-editor__group">
           <Select label={t("editor.power")} value={step.powerUnit} onChange={(e) => set({ powerUnit: e.target.value as DraftStep["powerUnit"] })}>
             <option value="">{t("editor.noPower")}</option>
@@ -287,23 +289,27 @@ function StepCard({ step, shared, first, last }: { step: DraftStep; shared: Shar
         )}
 
         <div className="workout-editor__group">
-          <Input
-            label={t("editor.cadence")}
-            inputMode="numeric"
-            suffix={cadenceUnit}
-            value={step.cadenceLow}
-            error={error("cadenceLow")}
-            onChange={(e) => set({ cadenceLow: e.target.value })}
-          />
-          <Input
-            label={t("editor.to")}
-            inputMode="numeric"
-            suffix={cadenceUnit}
-            placeholder={t("editor.optional")}
-            value={step.cadenceHigh}
-            error={error("cadenceHigh")}
-            onChange={(e) => set({ cadenceHigh: e.target.value })}
-          />
+          {(!gym || step.cadenceLow !== "" || step.cadenceHigh !== "") && (
+            <>
+              <Input
+                label={t("editor.cadence")}
+                inputMode="numeric"
+                suffix={cadenceUnit}
+                value={step.cadenceLow}
+                error={error("cadenceLow")}
+                onChange={(e) => set({ cadenceLow: e.target.value })}
+              />
+              <Input
+                label={t("editor.to")}
+                inputMode="numeric"
+                suffix={cadenceUnit}
+                placeholder={t("editor.optional")}
+                value={step.cadenceHigh}
+                error={error("cadenceHigh")}
+                onChange={(e) => set({ cadenceHigh: e.target.value })}
+              />
+            </>
+          )}
           <Select label={t("editor.rpe")} value={step.rpe} onChange={(e) => set({ rpe: e.target.value })}>
             <option value="">{t("editor.noRpe")}</option>
             {Array.from({ length: 10 }, (_, i) => String(i + 1)).map((value) => (
@@ -359,9 +365,9 @@ function StepCard({ step, shared, first, last }: { step: DraftStep; shared: Shar
           <Textarea label={t("editor.notes")} rows={2} maxLength={500} value={step.notes} onChange={(e) => set({ notes: e.target.value })} />
         )}
 
-        {((!showTrack && !running) || !showNotes) && (
+        {((!showTrack && cycling) || !showNotes) && (
           <div className="workout-editor__more">
-            {!showTrack && !running && (
+            {!showTrack && cycling && (
               <Button size="sm" variant="ghost" icon={<Plus aria-hidden />} onClick={() => setShowTrack(true)}>
                 {t("editor.addTrack")}
               </Button>

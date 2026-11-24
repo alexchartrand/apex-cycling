@@ -32,7 +32,7 @@ NEEDS_THRESHOLD_PACE = HTTPException(
     status.HTTP_409_CONFLICT, "The pace targets need a threshold pace: set one in Settings"
 )
 NOT_FOR_SPORT = HTTPException(
-    status.HTTP_422_UNPROCESSABLE_ENTITY, "A running workout downloads as .fit only"
+    status.HTTP_422_UNPROCESSABLE_ENTITY, "A running or gym workout downloads as .fit only"
 )
 
 

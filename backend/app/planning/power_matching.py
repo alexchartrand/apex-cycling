@@ -315,6 +315,8 @@ def _windows(
     """A run is laid over its speed by its pace targets (over its power when
     it has power targets and no pace ones); a ride over its power."""
     common = {"track_length_m": track_length_m, "sport": sport, "threshold_pace_s_per_km": threshold_pace_s_per_km}
+    if sport == "strength":  # sets and rests leave nothing to place on a recording
+        return [None] * len(steps)
     if sport == "running":
         paces = [pace_target_mps(step, threshold_pace_s_per_km) for step in steps]
         if speed and (any(paces) or not power):

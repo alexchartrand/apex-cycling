@@ -55,8 +55,9 @@ def export_workout(
     created: datetime,
 ) -> ExportFile:
     """Raises `NeedsFtp` (ERG/MRC only), `NeedsThresholdPace` (FIT, a run's %
-    pace without a threshold) and `NotForSport` (a run as a trainer file)."""
-    if context.sport == "running" and fmt is not ExportFormat.FIT:
+    pace without a threshold) and `NotForSport` (a run or a gym session as a
+    trainer file)."""
+    if context.sport in ("running", "strength") and fmt is not ExportFormat.FIT:
         raise NotForSport
     if fmt is ExportFormat.FIT:
         content = write_fit(name=name, description=description, items=items, context=context, created=created)

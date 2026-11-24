@@ -91,7 +91,7 @@ async def _recording(db: AsyncSession, athlete: Athlete, viewer: User, plan: Pla
         .where(
             *visible,
             Activity.training_event_id == plan.training_event_id,
-            *([] if plan.sport == "running" else [Activity.has_power.is_(True)]),
+            *([] if plan.sport in ("running", "strength") else [Activity.has_power.is_(True)]),
         )
         .order_by(Activity.start_time)
         .limit(1)

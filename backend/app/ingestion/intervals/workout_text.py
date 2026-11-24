@@ -37,6 +37,8 @@ _INTENSITY = {
 }
 
 # A number glued to something the parser reads as a unit, and zone names.
+# Intervals.icu activity types of a planned workout, by workout sport.
+_EVENT_TYPES = {"cycling": "Ride", "running": "Run", "strength": "WeightTraining"}
 _NUMBER_UNIT = re.compile(r"(\d)(?=(?:h|m|s|min|sec|km|mtr|mi|w|rpm|x|%|'|\")(?![a-z]))", re.IGNORECASE)
 _ZONE = re.compile(r"\b([zZ])(\d)")
 _REPEAT_END = re.compile(r"\d\s*x$", re.IGNORECASE)
@@ -193,7 +195,7 @@ def event_payload(
         text = f"{_free_text(description)}\n\n{text}"
     return {
         "category": "WORKOUT",
-        "type": "Run" if sport == "running" else "Ride",
+        "type": _EVENT_TYPES.get(sport or "cycling", "Ride"),
         "start_date_local": f"{planned_date.isoformat()}T00:00:00",
         "name": title,
         "description": text,

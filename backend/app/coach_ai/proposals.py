@@ -156,7 +156,7 @@ def _session_plan_sport(result: "Checked", payload: ProposalPayload, op, plan: P
 def _sport_conflict(resolved: "_Resolved", plan_sport: str | None) -> str | None:
     """A run in a cycling plan, or a ride (power, track steps) in a running one;
     a gym session (RPE only) fits any plan."""
-    if plan_sport is None:
+    if plan_sport is None or resolved.sport == "strength":
         return None
     if resolved.sport == "running" and plan_sport != "running":
         return f"“{resolved.name}” is a running workout and the plan is a {plan_sport} plan"

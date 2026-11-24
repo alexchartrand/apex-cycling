@@ -50,7 +50,7 @@ class NeedsThresholdPace(Exception):
 
 
 class NotForSport(Exception):
-    """The format is a trainer (bike) file and the workout is a run."""
+    """The format is a trainer (bike) file and the workout is a run or a gym session."""
 
 
 @dataclass(frozen=True)

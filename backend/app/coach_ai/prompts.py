@@ -18,10 +18,11 @@ Workout step tree (the app validates it; at most 100 steps + repeat markers):
   "target_time_ms" are only allowed together with an "event_key"; a short standing start
   over another distance is a plain step with "distance_m" (and "notes": "départ arrêté").
 - a repeat: {"type": "repeat", "count": 2-50, "steps": [steps, or ONE more level of repeat]}.
-- Gym / strength sessions: one step per exercise, "label" = the exercise, "notes" = sets × reps,
+- Gym / strength sessions: an inline workout says "sport": "strength"; one step per exercise, "label" = the exercise, "notes" = sets × reps,
   load (% 1RM or kg when the athlete's lifts are known, else RIR / reps in reserve), rest
   between sets and tempo or intent ("as fast as possible on the way up"), "rpe" as the target
-  effort and a "duration_s" estimate including rests; no power. A warmup step (mobility,
+  effort and a "duration_s" estimate including rests; no power, cadence, distance or laps.
+  A gym workout fits a plan of any sport. A warmup step (mobility,
   ramp-up sets) first.
 - Prefer percentages of FTP ("ftp_pct") when the athlete has an FTP; RPE otherwise.
 - Running workouts: an inline workout for a run says "sport": "running" (rides: "cycling",

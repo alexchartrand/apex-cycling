@@ -210,7 +210,7 @@ WorkoutItem = Annotated[
 ]
 
 
-WorkoutSport = Literal["cycling", "running"]
+WorkoutSport = Literal["cycling", "running", "strength"]
 
 
 def _all_steps(items: list) -> list[WorkoutStep]:
@@ -221,8 +221,19 @@ def _all_steps(items: list) -> list[WorkoutStep]:
 
 
 def check_sport(sport: str, items: list) -> None:
-    """A run has no laps, track events or gears; a ride has no pace."""
+    """A run has no laps, track events or gears; a ride has no pace; a gym
+    session is timed or open steps with RPE or heart-rate targets only."""
     for step in _all_steps(items):
+        if sport == "strength" and (
+            step.is_track
+            or step.gear is not None
+            or step.distance_m is not None
+            or step.power is not None
+            or step.cadence is not None
+        ):
+            raise ValueError(
+                "A gym workout has no distances, laps, track events, gears, power or cadence targets"
+            )
         if sport == "running" and (step.is_track or step.gear is not None):
             raise ValueError("A running workout has no laps, track events or gears")
         if sport != "running" and step.pace is not None:

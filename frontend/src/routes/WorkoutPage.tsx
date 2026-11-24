@@ -3,7 +3,7 @@ import { useState } from "react";
 import { useTranslation } from "react-i18next";
 import { Link, useNavigate, useParams } from "react-router-dom";
 import { errorMessage } from "../api/errors";
-import { Badge, Button, ButtonLink, Card, ConfirmDialog, EmptyState, PageHeader, Skeleton, useToast } from "../components/ui";
+import { Button, ButtonLink, Card, ConfirmDialog, EmptyState, PageHeader, Skeleton, useToast } from "../components/ui";
 import { localIsoDate } from "../i18n/format";
 import { useActiveAthlete } from "../features/athletes/useActiveAthlete";
 import { PlanDialog } from "../features/plan/PlanDialog";
@@ -12,6 +12,7 @@ import { DownloadMenu } from "../features/workouts/DownloadMenu";
 import { IntensityChart } from "../features/workouts/IntensityChart";
 import { WorkoutSteps } from "../features/workouts/WorkoutSteps";
 import { hasWattTargets } from "../features/workouts/types";
+import { WorkoutCategoryBadge } from "../features/workouts/WorkoutCategoryBadge";
 import { WorkoutTotals } from "../features/workouts/WorkoutTotals";
 import { useWorkoutCard } from "../features/workouts/useWorkoutCard";
 import { useDeleteWorkout, useDuplicateWorkout, useEstimateFtp, useWorkout, useWorkoutEstimate } from "../features/workouts/useWorkouts";
@@ -92,19 +93,17 @@ export function WorkoutPage() {
         }
       />
       <div className="workout-page">
-        {(data.description || data.tags.length > 0 || data.is_track) && (
-          <div className="workout-page__intro">
-            {data.description && <p className="workout-page__description">{data.description}</p>}
-            <div className="workout-card__tags">
-              {data.is_track && <Badge tone="highlight">{t("track")}</Badge>}
-              {data.tags.map((tag) => (
-                <Link key={tag} className="workout-tag" to={`/workouts?tag=${encodeURIComponent(tag)}`}>
-                  #{tag}
-                </Link>
-              ))}
-            </div>
+        <div className="workout-page__intro">
+          {data.description && <p className="workout-page__description">{data.description}</p>}
+          <div className="workout-card__tags">
+            <WorkoutCategoryBadge workout={data} />
+            {data.tags.map((tag) => (
+              <Link key={tag} className="workout-tag" to={`/workouts?tag=${encodeURIComponent(tag)}`}>
+                #{tag}
+              </Link>
+            ))}
           </div>
-        )}
+        </div>
         <Card title={t("profile")}>
           <WorkoutTotals estimate={estimate} wattsWithoutFtp={ftp == null && hasWattTargets(data.steps)} />
           <IntensityChart segments={estimate.segments} />

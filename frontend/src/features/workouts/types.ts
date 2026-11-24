@@ -6,15 +6,31 @@ export const STEP_KINDS: StepKind[] = ["warmup", "work", "recovery", "cooldown"]
 
 export type WorkoutSource = "mine" | "coach" | "preset";
 /** What a workout is for: it decides its targets, estimate and file formats. */
-export type WorkoutSport = "cycling" | "running";
-export const WORKOUT_SPORTS: WorkoutSport[] = ["cycling", "running"];
+export type WorkoutSport = "cycling" | "running" | "strength";
+export const WORKOUT_SPORTS: WorkoutSport[] = ["cycling", "running", "strength"];
+
+/** The library's kinds of workout: a ride with a track step is track cycling. */
+export type WorkoutCategory = "cycling" | "track_cycling" | "running" | "strength";
+export const WORKOUT_CATEGORIES: WorkoutCategory[] = ["cycling", "track_cycling", "running", "strength"];
+
+export function workoutCategory(workout: { sport?: WorkoutSport; is_track: boolean }): WorkoutCategory {
+  const sport = workout.sport ?? "cycling";
+  return sport === "cycling" && workout.is_track ? "track_cycling" : sport;
+}
+
+/** The list query that keeps one category. */
+export function categoryFilters(category: WorkoutCategory): Pick<WorkoutFilters, "sport" | "track"> {
+  if (category === "track_cycling") return { sport: "cycling", track: true };
+  if (category === "cycling") return { sport: "cycling", track: false };
+  return { sport: category };
+}
 /** The downloadable files: head units, Zwift, ERG apps in watts or % FTP. */
 export const EXPORT_FORMATS = ["fit", "zwo", "erg", "mrc"] as const;
 export type ExportFormat = (typeof EXPORT_FORMATS)[number];
 
-/** The files a workout of this sport downloads as: a run is a watch (.fit) workout only. */
+/** The files a workout of this sport downloads as: a run or a gym session is a watch (.fit) workout only. */
 export function exportFormatsFor(sport: WorkoutSport | undefined): readonly ExportFormat[] {
-  return sport === "running" ? ["fit"] : EXPORT_FORMATS;
+  return sport === "running" || sport === "strength" ? ["fit"] : EXPORT_FORMATS;
 }
 
 export interface PowerTarget {

@@ -50,6 +50,8 @@ _FILE_WORKOUT = 5
 _MANUFACTURER_DEVELOPMENT = 255
 _SPORT_CYCLING = 2
 _SPORT_RUNNING = 1
+_SPORT_TRAINING, _SUB_SPORT_STRENGTH_TRAINING = 10, 20
+_SPORTS = {"running": _SPORT_RUNNING, "strength": _SPORT_TRAINING}
 
 # wkt_step_duration, wkt_step_target, intensity
 _DURATION_TIME, _DURATION_DISTANCE, _DURATION_OPEN, _DURATION_REPEAT = 0, 1, 5, 6
@@ -210,10 +212,12 @@ def write_fit(
         ],
     )
     workout: list[Field] = [
-        (4, _ENUM, _SPORT_RUNNING if context.sport == "running" else _SPORT_CYCLING),
+        (4, _ENUM, _SPORTS.get(context.sport, _SPORT_CYCLING)),
         (6, _UINT16, len(steps)),
         (8, _STRING, _text(" ".join(name.split()) or "Workout", MAX_NAME_BYTES)),
     ]
+    if context.sport == "strength":
+        workout.append((11, _ENUM, _SUB_SPORT_STRENGTH_TRAINING))
     if description and description.strip():
         workout.append((17, _STRING, _text(" ".join(description.split()), MAX_TEXT_BYTES)))
     body += _message(_WORKOUT, workout)

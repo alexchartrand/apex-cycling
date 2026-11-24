@@ -4,13 +4,23 @@ import { Link, useSearchParams } from "react-router-dom";
 import { Badge, Button, ButtonLink, EmptyState, Input, PageHeader, SegmentedControl, Select, SkeletonGroup } from "../components/ui";
 import { useDebouncedValue } from "../hooks/useDebouncedValue";
 import { useFormat } from "../i18n/useFormat";
-import type { WorkoutFilters, WorkoutSource, WorkoutSummary } from "../features/workouts/types";
+import { WorkoutCategoryBadge } from "../features/workouts/WorkoutCategoryBadge";
+import {
+  categoryFilters,
+  WORKOUT_CATEGORIES,
+  type WorkoutCategory,
+  type WorkoutFilters,
+  type WorkoutSource,
+  type WorkoutSummary,
+} from "../features/workouts/types";
 import { lengthText } from "../features/workouts/profile";
 import { useWorkouts } from "../features/workouts/useWorkouts";
 import "../features/workouts/Workouts.css";
 
 type SourceFilter = "all" | WorkoutSource;
-type TypeFilter = "all" | "track" | "generic" | "running";
+type TypeFilter = "all" | WorkoutCategory;
+// Older links: ?type=track / ?type=generic.
+const LEGACY_TYPES: Record<string, TypeFilter> = { track: "track_cycling", generic: "cycling" };
 type LengthFilter = "" | "short" | "medium" | "long";
 
 // Seconds; "medium" is 45–90 min.
@@ -26,7 +36,8 @@ export function WorkoutsPage() {
   const { t: tc } = useTranslation("common");
   const [params, setParams] = useSearchParams();
   const source = (params.get("source") ?? "all") as SourceFilter;
-  const type = (params.get("type") ?? "all") as TypeFilter;
+  const rawType = params.get("type") ?? "all";
+  const type: TypeFilter = LEGACY_TYPES[rawType] ?? (WORKOUT_CATEGORIES.includes(rawType as WorkoutCategory) ? (rawType as WorkoutCategory) : "all");
   const length = (params.get("length") ?? "") as LengthFilter;
   const tag = params.get("tag") ?? "";
   const query = useDebouncedValue(params.get("q") ?? "", 300);
@@ -46,8 +57,7 @@ export function WorkoutsPage() {
     q: query.trim() || undefined,
     tag: tag || undefined,
     source: source === "all" ? undefined : source,
-    track: type === "track" ? true : type === "generic" ? false : undefined,
-    sport: type === "running" ? "running" : type === "all" ? undefined : "cycling",
+    ...(type === "all" ? {} : categoryFilters(type)),
     ...(length ? LENGTHS[length] : {}),
   };
   const workouts = useWorkouts(filters);
@@ -86,7 +96,10 @@ export function WorkoutsPage() {
             aria-label={t("filters.type")}
             value={type}
             onChange={(value) => setParam("type", value)}
-            options={(["all", "track", "generic", "running"] as const).map((value) => ({ value, label: t(`filters.types.${value}`) }))}
+            options={[
+              { value: "all" as const, label: t("filters.all") },
+              ...WORKOUT_CATEGORIES.map((value) => ({ value, label: t(`categories.${value}`) })),
+            ]}
           />
           <Select aria-label={t("filters.length")} value={length} onChange={(e) => setParam("length", e.target.value)}>
             <option value="">{t("filters.lengths.any")}</option>
@@ -142,8 +155,7 @@ function WorkoutCard({ workout, onTag }: { workout: WorkoutSummary; onTag: (tag:
         <Badge tone={workout.source === "mine" ? "accent" : workout.source === "coach" ? "positive" : "neutral"}>
           {workout.source === "coach" && workout.owner_name ? t("sourceBy", { name: workout.owner_name }) : t(`sources.${workout.source}`)}
         </Badge>
-        {workout.is_track && <Badge tone="highlight">{t("track")}</Badge>}
-        {workout.sport === "running" && <Badge tone="highlight">{t("sports.running")}</Badge>}
+        <WorkoutCategoryBadge workout={workout} />
       </div>
       <h3 className="workout-card__name">
         <Link to={`/workouts/${workout.id}`}>{workout.name}</Link>

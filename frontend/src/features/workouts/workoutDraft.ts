@@ -350,10 +350,25 @@ function paceValue(unit: DraftStep["paceUnit"], text: string): number | null {
   return unit === "s_per_km" ? (parsePace(text) ?? NaN) : parseNumber(text);
 }
 
+/** A gym step is timed or open, with heart rate and RPE only (backend `check_sport`). */
+function strengthMisfit(step: DraftStep): boolean {
+  return (
+    step.lengthMode === "distance" ||
+    step.lengthMode === "laps" ||
+    step.eventKey !== "" ||
+    step.chainring.trim() !== "" ||
+    step.cog.trim() !== "" ||
+    step.powerUnit !== "" ||
+    step.cadenceLow.trim() !== "" ||
+    step.cadenceHigh.trim() !== ""
+  );
+}
+
 function stepErrors(step: DraftStep, sport: WorkoutSport): StepField[] {
   const errors: StepField[] = [];
   if (sport === "running" && (step.lengthMode === "laps" || step.eventKey !== "" || step.chainring.trim() !== "" || step.cog.trim() !== "")) errors.push("sport");
   if (sport !== "running" && step.paceUnit !== "") errors.push("sport");
+  if (sport === "strength" && strengthMisfit(step)) errors.push("sport");
   if (step.paceUnit !== "") {
     const { min, max } = step.paceUnit === "threshold_pct" ? LIMITS.thresholdPct : LIMITS.paceS;
     const low = paceValue(step.paceUnit, step.paceLow);

@@ -149,6 +149,23 @@ describe("validation", () => {
     expect(payload?.steps[0]).toMatchObject({ pace: { unit: "s_per_km", low: 270, high: 280 }, heart_rate: { unit: "lthr_pct", low: 90, high: null } });
   });
 
+  it("a gym step is timed or open with heart rate and RPE only", () => {
+    const gym = (patch: Partial<DraftStep>): WorkoutDraft => ({ ...withStep(patch), sport: "strength" });
+    expect(errorsOf(gym({ duration: "15:00", rpe: "8", hrUnit: "lthr_pct", hrLow: "80" }))).toEqual([]);
+    expect(errorsOf(gym({ lengthMode: "open", rpe: "7" }))).toEqual([]);
+    for (const patch of [
+      { lengthMode: "distance", distance: "1000" },
+      { lengthMode: "laps", laps: "4" },
+      { powerUnit: "ftp_pct", powerLow: "90" },
+      { cadenceLow: "90" },
+      { chainring: "50", cog: "14" },
+      { paceUnit: "threshold_pct", paceLow: "95" },
+    ] satisfies Partial<DraftStep>[]) {
+      expect(errorsOf(gym(patch))).toEqual(["sport"]);
+    }
+    expect(draftPayload({ ...gym({ duration: "15:00", rpe: "8" }), name: "Gym A" })?.sport).toBe("strength");
+  });
+
   it("an open step and a lone watt value are fine", () => {
     expect(errorsOf(withStep({ lengthMode: "open", powerUnit: "watts", powerLow: "400" }))).toEqual([]);
   });
