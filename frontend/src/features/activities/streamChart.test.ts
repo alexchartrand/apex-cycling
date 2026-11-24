@@ -17,7 +17,14 @@ const streams: ActivityStreams = {
 
 describe("availableChannels", () => {
   it("lists only what the recording carries", () => {
-    expect(availableChannels(streams)).toEqual(["power", "heartRate", "speed"]);
+    expect(availableChannels(streams)).toEqual(["power", "heartRate", "pace", "speed"]);
+  });
+
+  it("charts a run by pace, with its running dynamics", () => {
+    const run = { ...streams, cadence: [176, 178, 180, 178], altitude_m: [10, 11, 12, 13], stride_length_m: [1.1, 1.1, 1.2, 1.2] };
+    expect(availableChannels(run, TYPE_FEATURES.running.channels)).toEqual(["power", "heartRate", "pace", "cadence", "altitude", "strideLength"]);
+    expect(availableChannels(run, TYPE_FEATURES.treadmill.channels)).not.toContain("altitude");
+    expect(availableChannels(run, TYPE_FEATURES.running.channels)).not.toContain("speed");
   });
 
   it("keeps only the channels the activity type charts", () => {
@@ -44,6 +51,12 @@ describe("toRows", () => {
     expect(rows.map((r) => r.x)).toEqual([0, 10, 20, 30]);
     expect(rows[1]).toMatchObject({ power: 200, heartRate: 130, cadence: null, speed: 36, altitude: null });
     expect(rows[2].power).toBeNull();
+  });
+
+  it("gives a run's pace in s/km, leaving out standing still", () => {
+    const rows = toRows({ ...streams, speed_mps: [4, 2.5, 0.5, null] }, "time");
+    expect(rows.map((r) => r.pace)).toEqual([250, 400, null, null]);
+    expect(windowAverage(rows, "pace", 0, 10)).toBeCloseTo(1000 / 3.25);
   });
 
   it("uses kilometres for the distance axis", () => {

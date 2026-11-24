@@ -1,4 +1,4 @@
-import type { CadenceTarget, PowerTarget, StepKind, WorkoutEstimate, WorkoutItem } from "../workouts/types";
+import type { CadenceTarget, HeartRateTarget, PaceTarget, PowerTarget, StepKind, WorkoutEstimate, WorkoutItem, WorkoutSport } from "../workouts/types";
 
 export type PlanStatus = "planned" | "done" | "skipped";
 
@@ -45,8 +45,9 @@ export interface PlannedSession {
   targets: PlannedEffort[];
   /** The plan's own copy of a workout's steps, taken when it was scheduled. */
   workout: WorkoutItem[] | null;
-  /** With the athlete's FTP on the planned date. */
+  /** With the athlete's FTP (threshold pace for a run) on the planned date. */
   workout_estimate: WorkoutEstimate | null;
+  sport?: WorkoutSport;
   workout_gears: PlanWorkoutGear[];
   /** The library workout it was copied from, while the viewer can still open it. */
   source_workout_id: string | null;
@@ -76,6 +77,7 @@ export interface PlannedSessionWrite {
   targets: PlannedEffort[];
   workout: WorkoutItem[] | null;
   source_workout_id: string | null;
+  sport?: WorkoutSport | null;
   training_plan_id?: string | null;
 }
 
@@ -87,6 +89,7 @@ export interface PlannedSessionUpdate {
   /** Null removes it, and its source with it. */
   workout?: WorkoutItem[] | null;
   source_workout_id?: string | null;
+  sport?: WorkoutSport | null;
   /** Null takes it out of its training plan. */
   training_plan_id?: string | null;
   status?: PlanStatus;
@@ -131,6 +134,17 @@ export interface StepResult {
   /** Null when the step has no target of that kind. */
   power_status: StepStatus | null;
   cadence_status: StepStatus | null;
+  /** Running: the pace target as speeds (m/s, slow–fast) and heart rate in bpm. */
+  pace?: PaceTarget | null;
+  heart_rate?: HeartRateTarget | null;
+  pace_low_mps?: number | null;
+  pace_high_mps?: number | null;
+  avg_speed_mps?: number | null;
+  pace_status?: StepStatus | null;
+  hr_low_bpm?: number | null;
+  hr_high_bpm?: number | null;
+  avg_heart_rate?: number | null;
+  hr_status?: StepStatus | null;
 }
 
 export interface PlanComparison {
@@ -145,4 +159,6 @@ export interface PlanComparison {
   /** Steps with a power target that could be measured, and how many were on target. */
   power_measured: number;
   power_hits: number;
+  pace_measured?: number;
+  pace_hits?: number;
 }

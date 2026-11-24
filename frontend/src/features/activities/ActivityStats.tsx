@@ -2,6 +2,7 @@ import { Activity as ActivityIcon, Clock, Gauge, HeartPulse, Mountain, Route, Ti
 import type { ReactNode } from "react";
 import { useTranslation } from "react-i18next";
 import { StatTile } from "../../components/ui";
+import { paceText } from "../../i18n/format";
 import { useFormat } from "../../i18n/useFormat";
 import { typeFeatures } from "./activityTypes";
 import { mpsToKmh } from "./format";
@@ -36,15 +37,40 @@ export function ActivityStats({ activity, analysis }: { activity: Activity; anal
       />,
     );
   }
+  const features = typeFeatures(activity.activity_type);
   const speed = mpsToKmh(activity.avg_speed_mps);
-  if (speed != null) {
+  if (features.running) {
+    if (activity.avg_speed_mps) {
+      add("pace", <StatTile label={t("activity.stats.avgPace")} icon={<Gauge aria-hidden />} value={paceText(1000 / activity.avg_speed_mps)} unit="/km" />);
+    }
+    if (features.gap && activity.avg_gap_mps) {
+      add(
+        "gap",
+        <StatTile
+          label={t("activity.stats.gap")}
+          icon={<Mountain aria-hidden />}
+          value={paceText(1000 / activity.avg_gap_mps)}
+          unit="/km"
+        />,
+      );
+    }
+    if (activity.tss != null) {
+      add(
+        "rtss",
+        <StatTile label={t("activity.stats.runStress")} icon={<Timer aria-hidden />} tone="highlight" value={fmt.number(activity.tss, 0)} hint="rTSS" />,
+      );
+    }
+  } else if (speed != null) {
     add("speed", <StatTile label={t("activity.stats.avgSpeed")} icon={<Gauge aria-hidden />} value={fmt.number(speed, 1)} unit="km/h" />);
   }
-  if (typeFeatures(activity.activity_type).elevation && activity.elevation_gain_m != null && activity.elevation_gain_m >= 1) {
+  if (features.elevation && activity.elevation_gain_m != null && activity.elevation_gain_m >= 1) {
     add("elevation", <StatTile label={t("activity.stats.elevation")} icon={<Mountain aria-hidden />} value={fmt.number(activity.elevation_gain_m, 0)} unit="m" />);
   }
 
-  if (activity.has_power && typeFeatures(activity.activity_type).power) {
+  if (features.running && activity.has_power && activity.avg_power_w != null) {
+    add("run-power", <StatTile label={t("activity.stats.avgPower")} icon={<Zap aria-hidden />} value={fmt.number(activity.avg_power_w, 0)} unit="W" />);
+  }
+  if (activity.has_power && features.power) {
     add(
       "power",
       <StatTile
@@ -92,7 +118,15 @@ export function ActivityStats({ activity, analysis }: { activity: Activity; anal
     );
   }
   if (activity.has_cadence && activity.avg_cadence != null) {
-    add("cadence", <StatTile label={t("activity.stats.avgCadence")} icon={<ActivityIcon aria-hidden />} value={fmt.number(activity.avg_cadence, 0)} unit="rpm" />);
+    add(
+      "cadence",
+      <StatTile
+        label={t("activity.stats.avgCadence")}
+        icon={<ActivityIcon aria-hidden />}
+        value={fmt.number(activity.avg_cadence, 0)}
+        unit={features.running ? "spm" : "rpm"}
+      />,
+    );
   }
 
   return <div className="activity-stats">{tiles}</div>;

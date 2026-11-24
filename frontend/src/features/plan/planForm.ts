@@ -1,6 +1,6 @@
 import { localIsoDate } from "../../i18n/format";
 import type { StandardEventKey } from "../records/types";
-import { gearKey, isRepeat, type InnerRepeat, type Workout, type WorkoutItem } from "../workouts/types";
+import { gearKey, isRepeat, type InnerRepeat, type Workout, type WorkoutItem, type WorkoutSport } from "../workouts/types";
 import type { PlannedEffort, PlannedSession, PlannedSessionWrite, PlanStatus } from "./types";
 
 export type PlanForm = {
@@ -13,6 +13,8 @@ export type PlanForm = {
   workout: WorkoutItem[] | null;
   /** The library workout the steps were copied from. */
   sourceWorkoutId: string | null;
+  /** The workout's sport (the library workout's, or the plan's when editing). */
+  sport: WorkoutSport;
   /** The training plan it belongs to ("" = none). */
   trainingPlanId: string;
 };
@@ -20,7 +22,7 @@ export type PlanForm = {
 export type PlanFormErrors = { title?: true; date?: true; workout?: true };
 
 export function emptyPlanForm(date: string, trainingPlanId: string | null = null): PlanForm {
-  return { date, title: "", description: "", legacyTargets: [], workout: null, sourceWorkoutId: null, trainingPlanId: trainingPlanId ?? "" };
+  return { date, title: "", description: "", legacyTargets: [], workout: null, sourceWorkoutId: null, sport: "cycling", trainingPlanId: trainingPlanId ?? "" };
 }
 
 export function planFormFrom(plan: PlannedSession): PlanForm {
@@ -31,12 +33,13 @@ export function planFormFrom(plan: PlannedSession): PlanForm {
     legacyTargets: plan.workout ? [] : plan.targets,
     workout: plan.workout,
     sourceWorkoutId: plan.source_workout_id,
+    sport: plan.sport ?? "cycling",
     trainingPlanId: plan.training_plan_id ?? "",
   };
 }
 
 /** The form with a library workout's steps; its name and description fill a blank title and description. */
-export function withLibraryWorkout(form: PlanForm, workout: Pick<Workout, "id" | "name" | "description" | "steps">): PlanForm {
+export function withLibraryWorkout(form: PlanForm, workout: Pick<Workout, "id" | "name" | "description" | "steps" | "sport">): PlanForm {
   return {
     ...form,
     title: form.title.trim() === "" ? workout.name : form.title,
@@ -44,6 +47,7 @@ export function withLibraryWorkout(form: PlanForm, workout: Pick<Workout, "id" |
     legacyTargets: [],
     workout: workout.steps,
     sourceWorkoutId: workout.id,
+    sport: workout.sport ?? "cycling",
   };
 }
 
@@ -76,6 +80,7 @@ export function planPayload(form: PlanForm): PlannedSessionWrite | null {
     targets: workout ? [] : form.legacyTargets.map(({ gear_label: _label, ...target }) => target),
     workout,
     source_workout_id: workout ? form.sourceWorkoutId : null,
+    ...(workout ? { sport: form.sport } : {}),
     training_plan_id: form.trainingPlanId || null,
   };
 }
@@ -111,9 +116,11 @@ export function linkChoices(
   return linkCandidates(plan, choices, days);
 }
 
-/** The workout has a power or cadence target, which a recording answers. */
+/** The workout has a power, cadence, pace or heart-rate target, which a recording answers. */
 export function hasRecordingTargets(items: (WorkoutItem | InnerRepeat)[]): boolean {
-  return items.some((item) => (isRepeat(item) ? hasRecordingTargets(item.steps) : item.power != null || item.cadence != null));
+  return items.some((item) =>
+    isRepeat(item) ? hasRecordingTargets(item.steps) : item.power != null || item.cadence != null || item.pace != null || item.heart_rate != null,
+  );
 }
 
 export const STATUS_TONE: Record<PlanStatus, "neutral" | "positive" | "marker"> = { planned: "neutral", done: "positive", skipped: "marker" };

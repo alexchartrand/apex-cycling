@@ -2,11 +2,12 @@ import { useState, type FormEvent } from "react";
 import { useTranslation } from "react-i18next";
 import { Navigate, useNavigate, useParams } from "react-router-dom";
 import { errorMessage } from "../api/errors";
-import { Button, Card, EmptyState, Input, PageHeader, Skeleton, Textarea, useToast } from "../components/ui";
+import { Button, Card, EmptyState, Input, PageHeader, Select, Skeleton, Textarea, useToast } from "../components/ui";
+import { useActiveAthlete } from "../features/athletes/useActiveAthlete";
 import { useDebouncedValue } from "../hooks/useDebouncedValue";
 import { useFormat } from "../i18n/useFormat";
 import { IntensityChart } from "../features/workouts/IntensityChart";
-import { hasWattTargets, type Workout } from "../features/workouts/types";
+import { hasWattTargets, WORKOUT_SPORTS, type Workout, type WorkoutSport } from "../features/workouts/types";
 import { useEstimateFtp, useSaveWorkout, useWorkout, useWorkoutEstimate } from "../features/workouts/useWorkouts";
 import { WorkoutEditor } from "../features/workouts/WorkoutEditor";
 import { draftErrors, draftFrom, draftPayload, draftSteps, emptyDraft, LIMITS, type WorkoutDraft } from "../features/workouts/workoutDraft";
@@ -41,7 +42,10 @@ function WorkoutForm({ workout }: { workout: Workout | null }) {
   const { toast } = useToast();
   const save = useSaveWorkout();
   const ftp = useEstimateFtp();
-  const [draft, setDraft] = useState<WorkoutDraft>(() => (workout ? draftFrom(workout, fmt) : emptyDraft()));
+  // A new workout is a run for someone who said they only run.
+  const chosen = useActiveAthlete().data?.sports ?? [];
+  const onlyRuns = chosen.includes("running") && !chosen.includes("cycling") && !chosen.includes("track_cycling");
+  const [draft, setDraft] = useState<WorkoutDraft>(() => (workout ? draftFrom(workout, fmt) : emptyDraft(onlyRuns ? "running" : "cycling")));
   const [showErrors, setShowErrors] = useState(false);
   const errors = draftErrors(draft);
   const set = <K extends keyof WorkoutDraft>(key: K, value: WorkoutDraft[K]) => setDraft((current) => ({ ...current, [key]: value }));
@@ -49,7 +53,7 @@ function WorkoutForm({ workout }: { workout: Workout | null }) {
   // The chart follows the steps once they've stopped changing; a tree the
   // server would refuse keeps the last good chart.
   const steps = useDebouncedValue(draftSteps(draft), 400);
-  const estimate = useWorkoutEstimate(steps, ftp);
+  const estimate = useWorkoutEstimate(steps, ftp, draft.sport);
   const leave = () => navigate(workout ? `/workouts/${workout.id}` : "/workouts");
 
   async function handleSubmit(e: FormEvent) {
@@ -104,6 +108,13 @@ function WorkoutForm({ workout }: { workout: Workout | null }) {
                 error={showErrors && errors.tags ? t("form.tagsInvalid", { max: LIMITS.tags, length: LIMITS.tagLength }) : undefined}
                 onChange={(e) => set("tags", e.target.value)}
               />
+              <Select label={t("editor.sport")} value={draft.sport} onChange={(e) => set("sport", e.target.value as WorkoutSport)}>
+                {WORKOUT_SPORTS.map((sport) => (
+                  <option key={sport} value={sport}>
+                    {t(`sports.${sport}`)}
+                  </option>
+                ))}
+              </Select>
               <Textarea label={t("form.description")} rows={3} maxLength={5000} value={draft.description} onChange={(e) => set("description", e.target.value)} />
             </div>
           </Card>
@@ -113,7 +124,7 @@ function WorkoutForm({ workout }: { workout: Workout | null }) {
                 {t(`form.steps.${errors.steps}`, { max: LIMITS.structureSize })}
               </p>
             )}
-            <WorkoutEditor steps={draft.steps} onChange={(next) => set("steps", next)} errors={showErrors ? errors.nodes : null} />
+            <WorkoutEditor steps={draft.steps} sport={draft.sport} onChange={(next) => set("steps", next)} errors={showErrors ? errors.nodes : null} />
           </Card>
           {save.isError && (
             <p className="workout-editor__error" role="alert">

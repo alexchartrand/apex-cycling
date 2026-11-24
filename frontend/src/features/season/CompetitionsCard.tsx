@@ -5,9 +5,8 @@ import { Link } from "react-router-dom";
 import { errorMessage } from "../../api/errors";
 import { Badge, Button, Card, ConfirmDialog, Dialog, IconButton, Input, Select, SkeletonGroup, Textarea, Tooltip, useToast } from "../../components/ui";
 import { useFormat } from "../../i18n/useFormat";
+import { useEventTitle } from "../goals/useEventTitle";
 import { useGoals } from "../goals/useGoals";
-import { formatRecordTime } from "../records/timeInput";
-import type { StandardEventKey } from "../records/types";
 import { competitionFormErrors, competitionFormFrom, competitionPayload, emptyCompetitionForm, type CompetitionForm } from "./season";
 import type { Competition, Priority } from "./types";
 import { useCountdownLabel } from "./useCountdownLabel";
@@ -84,9 +83,9 @@ function RaceRow({ race, onEdit, onDelete }: { race: Competition; onEdit: () => 
   const canEdit = useCanEdit();
   const path = useAthletePath();
   const { t } = useTranslation("season");
-  const { t: tr } = useTranslation("records");
   const fmt = useFormat();
   const countdown = useCountdownLabel();
+  const eventTitle = useEventTitle();
   const toTaper = race.days_to_taper;
 
   return (
@@ -128,8 +127,8 @@ function RaceRow({ race, onEdit, onDelete }: { race: Competition; onEdit: () => 
       {race.goal && (
         <p className="season__sub">
           {t("races.aiming", {
-            event: tr(`events.${race.goal.event_key as StandardEventKey}`),
-            time: formatRecordTime(race.goal.target_time_ms, fmt),
+            event: eventTitle.title(race.goal.event_key, null),
+            time: eventTitle.time(race.goal.event_key, race.goal.target_time_ms),
           })}
         </p>
       )}
@@ -145,11 +144,10 @@ function RaceRow({ race, onEdit, onDelete }: { race: Competition; onEdit: () => 
 
 function CompetitionDialog({ athleteId, competition, onClose }: { athleteId: string; competition: Competition | null; onClose: () => void }) {
   const { t } = useTranslation("season");
-  const { t: tr } = useTranslation("records");
   const { t: tc } = useTranslation("common");
-  const fmt = useFormat();
   const { toast } = useToast();
   const goals = useGoals(athleteId);
+  const eventTitle = useEventTitle();
   const save = useSaveCompetition(athleteId);
   const [form, setForm] = useState<CompetitionForm>(() => (competition ? competitionFormFrom(competition) : emptyCompetitionForm()));
   const [showErrors, setShowErrors] = useState(false);
@@ -219,7 +217,7 @@ function CompetitionDialog({ athleteId, competition, onClose }: { athleteId: str
           <option value="">{t("races.dialog.noGoal")}</option>
           {goals.data?.map((goal) => (
             <option key={goal.id} value={goal.id}>
-              {tr(`events.${goal.event_key as StandardEventKey}`)} · {tr(`startTypes.${goal.start_type}`)} · {formatRecordTime(goal.target_time_ms, fmt)}
+              {eventTitle.title(goal.event_key, goal.start_type)} · {eventTitle.time(goal.event_key, goal.target_time_ms)}
             </option>
           ))}
         </Select>

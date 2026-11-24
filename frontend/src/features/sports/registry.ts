@@ -14,10 +14,10 @@ import type { ActivityType } from "../activities/types";
 export type Sport = "track_cycling" | "cycling" | "running" | "strength";
 
 /** Pages only some sports need (keys of `NAV_ITEMS`). */
-export type SportPage = "records" | "power" | "aero" | "equipment" | "tools";
+export type SportPage = "records" | "power" | "running" | "aero" | "equipment" | "tools";
 
 /** Home cards only some sports need. */
-export type SportCard = "track";
+export type SportCard = "track" | "run";
 
 export interface SportDef {
   key: Sport;
@@ -51,8 +51,8 @@ export const SPORT_DEFS: Record<Sport, SportDef> = {
     key: "running",
     icon: Footprints,
     activityTypes: ["running", "trail_running", "treadmill"],
-    pages: [],
-    homeCards: [],
+    pages: ["running"],
+    homeCards: ["run"],
     intensity: "pace",
   },
   strength: {

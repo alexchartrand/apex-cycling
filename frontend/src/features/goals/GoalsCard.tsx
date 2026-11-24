@@ -3,7 +3,10 @@ import { useState, type FormEvent } from "react";
 import { useTranslation } from "react-i18next";
 import { errorMessage } from "../../api/errors";
 import { Badge, Button, Card, ConfirmDialog, Dialog, IconButton, Input, ProgressBar, Select, SkeletonGroup, Textarea, Tooltip, useToast } from "../../components/ui";
+import { raceTime } from "../../i18n/format";
 import { useFormat } from "../../i18n/useFormat";
+import { distanceKeyOf, isRunningDistanceKey, isRunningEvent, RACE_KEYS, runningEvent } from "../running/distances";
+import { useMySports } from "../sports/useMySports";
 import { formatRecordTime } from "../records/timeInput";
 import { EVENT_START_TYPES, STANDARD_EVENT_KEYS, type StandardEventKey } from "../records/types";
 import { BikeSelect } from "../equipment/BikeSelect";
@@ -13,6 +16,7 @@ import { useTracks } from "../training/useTraining";
 import type { TrackSummary } from "../training/types";
 import { dueState, emptyGoalForm, goalCreatePayload, goalFormErrors, goalFormFrom, goalUpdatePayload, predictedGapMs, withEvent, type GoalForm } from "./goalForm";
 import type { Goal } from "./types";
+import { useEventTitle } from "./useEventTitle";
 import { useDeleteGoal, useGoals, useSaveGoal } from "./useGoals";
 import { useCanEdit } from "../athletes/athleteScope";
 import "./Goals.css";
@@ -85,11 +89,13 @@ export function GoalsCard({ athleteId }: { athleteId: string }) {
 function GoalRow({ goal, onEdit, onDelete }: { goal: Goal; onEdit: () => void; onDelete: () => void }) {
   const canEdit = useCanEdit();
   const { t } = useTranslation("goals");
-  const { t: tr } = useTranslation("records");
   const fmt = useFormat();
-  const time = (ms: number) => formatRecordTime(ms, fmt);
+  const { t: trun } = useTranslation("running");
+  const runKey = distanceKeyOf(goal.event_key);
+  const time = (ms: number) => (runKey ? raceTime(ms / 1000) : formatRecordTime(ms, fmt));
+  const gapText = (ms: number) => (runKey ? raceTime(ms / 1000) : `${fmt.seconds(ms)} s`);
   const due = dueState(goal.days_left, goal.achieved);
-  const title = `${tr(`events.${goal.event_key as StandardEventKey}`)} · ${tr(`startTypes.${goal.start_type}`)}`;
+  const title = useEventTitle().title(goal.event_key, goal.start_type);
   const predictedGap = predictedGapMs(goal);
 
   return (
@@ -97,9 +103,11 @@ function GoalRow({ goal, onEdit, onDelete }: { goal: Goal; onEdit: () => void; o
       <div className="goals__head">
         <div className="goals__title">
           <strong>{title}</strong>
-          <span className="goals__place">
-            {goal.bike_name ? `${goal.track_name ?? t("anyTrack")} · ${goal.bike_name}` : (goal.track_name ?? t("anyTrack"))}
-          </span>
+          {!runKey && (
+            <span className="goals__place">
+              {goal.bike_name ? `${goal.track_name ?? t("anyTrack")} · ${goal.bike_name}` : (goal.track_name ?? t("anyTrack"))}
+            </span>
+          )}
         </div>
         {canEdit && (
           <span className="goals__actions">
@@ -129,7 +137,7 @@ function GoalRow({ goal, onEdit, onDelete }: { goal: Goal; onEdit: () => void; o
         <div>
           <span className="goals__label">{t("gap")}</span>
           <span className="goals__value">
-            {goal.gap_ms == null ? "—" : goal.gap_ms <= 0 ? t("reached") : `+${fmt.seconds(goal.gap_ms)} s`}
+            {goal.gap_ms == null ? "—" : goal.gap_ms <= 0 ? t("reached") : `+${gapText(goal.gap_ms)}`}
           </span>
         </div>
       </div>
@@ -143,7 +151,26 @@ function GoalRow({ goal, onEdit, onDelete }: { goal: Goal; onEdit: () => void; o
         <span>{t("by", { date: fmt.date(goal.target_date, "medium") })}</span>
       </p>
 
-      {goal.prediction ? (
+      {goal.run_prediction ? (
+        <p className="goals__prediction">
+          {t("predicted", { time: time(goal.run_prediction.time_ms) })}
+          {predictedGap != null && (
+            <span className={predictedGap <= 0 ? "goals__beats" : undefined}>
+              {" "}
+              {predictedGap <= 0 ? t("predictedBeatsRun", { gap: raceTime(-predictedGap / 1000) }) : t("predictedShortRun", { gap: raceTime(predictedGap / 1000) })}
+            </span>
+          )}
+          <span className="goals__basis">
+            {t("runBasis", {
+              distance: isRunningDistanceKey(goal.run_prediction.source_distance_key)
+                ? trun(`distances.${goal.run_prediction.source_distance_key}`)
+                : goal.run_prediction.source_distance_key,
+              time: raceTime(goal.run_prediction.source_time_s),
+              date: fmt.date(goal.run_prediction.source_on, "medium"),
+            })}
+          </span>
+        </p>
+      ) : goal.prediction ? (
         <p className="goals__prediction">
           {t("predicted", { time: time(goal.prediction.time_ms) })}
           {predictedGap != null && (
@@ -193,7 +220,13 @@ function GoalDialog({
   const fmt = useFormat();
   const { toast } = useToast();
   const save = useSaveGoal(athleteId);
-  const [form, setForm] = useState<GoalForm>(() => (goal ? goalFormFrom(goal, fmt) : emptyGoalForm()));
+  const { t: trun } = useTranslation("running");
+  const sports = useMySports().sports;
+  const [form, setForm] = useState<GoalForm>(() =>
+    goal ? goalFormFrom(goal, fmt) : emptyGoalForm(sports.has("running") && !sports.has("track_cycling")),
+  );
+  const running = isRunningEvent(form.eventKey);
+  const trackKey = running ? null : (form.eventKey as StandardEventKey);
   const [showErrors, setShowErrors] = useState(false);
   const errors = goalFormErrors(form);
   const set = <K extends keyof GoalForm>(key: K, value: GoalForm[K]) => setForm((current) => ({ ...current, [key]: value }));
@@ -232,25 +265,36 @@ function GoalDialog({
     >
       <form id="goal-form" className="goals__form" onSubmit={handleSubmit} noValidate>
         <div className="goals__form-row">
-          <Select label={t("dialog.event")} value={form.eventKey} disabled={goal != null} onChange={(e) => setForm(withEvent(form, e.target.value as StandardEventKey))}>
-            {STANDARD_EVENT_KEYS.map((key) => (
-              <option key={key} value={key}>
-                {tr(`events.${key}`)}
-              </option>
-            ))}
+          <Select label={t("dialog.event")} value={form.eventKey} disabled={goal != null} onChange={(e) => setForm(withEvent(form, e.target.value))}>
+            <optgroup label={t("trackEvents")}>
+              {STANDARD_EVENT_KEYS.map((key) => (
+                <option key={key} value={key}>
+                  {tr(`events.${key}`)}
+                </option>
+              ))}
+            </optgroup>
+            <optgroup label={t("runningEvents")}>
+              {RACE_KEYS.map((key) => (
+                <option key={key} value={runningEvent(key)}>
+                  {trun(`distances.${key}`)}
+                </option>
+              ))}
+            </optgroup>
           </Select>
-          <Select
-            label={t("dialog.start")}
-            value={form.startType}
-            disabled={goal != null || EVENT_START_TYPES[form.eventKey].length === 1}
-            onChange={(e) => set("startType", e.target.value as GoalForm["startType"])}
-          >
-            {EVENT_START_TYPES[form.eventKey].map((start) => (
-              <option key={start} value={start}>
-                {tr(`startTypes.${start}`)}
-              </option>
-            ))}
-          </Select>
+          {trackKey && (
+            <Select
+              label={t("dialog.start")}
+              value={form.startType}
+              disabled={goal != null || EVENT_START_TYPES[trackKey].length === 1}
+              onChange={(e) => set("startType", e.target.value as GoalForm["startType"])}
+            >
+              {EVENT_START_TYPES[trackKey].map((start) => (
+                <option key={start} value={start}>
+                  {tr(`startTypes.${start}`)}
+                </option>
+              ))}
+            </Select>
+          )}
         </div>
         <div className="goals__form-row">
           <Input
@@ -258,7 +302,7 @@ function GoalDialog({
             value={form.time}
             inputMode="decimal"
             autoComplete="off"
-            hint={t("dialog.timeHint")}
+            hint={running ? t("runTimeHint") : t("dialog.timeHint")}
             error={showErrors && errors.time ? t("dialog.timeInvalid") : undefined}
             onChange={(e) => set("time", e.target.value)}
             autoFocus={!goal}
@@ -272,22 +316,26 @@ function GoalDialog({
             required
           />
         </div>
-        <Select label={t("dialog.track")} hint={t("dialog.trackHint")} value={form.trackId} onChange={(e) => set("trackId", e.target.value)}>
-          <option value="">{t("anyTrack")}</option>
-          {tracks.map((track) => (
-            <option key={track.id} value={track.id}>
-              {track.name}
-            </option>
-          ))}
-        </Select>
-        <BikeSelect
-          bikes={bikes}
-          value={form.bikeId}
-          onChange={(bike) => set("bikeId", bike?.id ?? "")}
-          label={t("dialog.bike")}
-          hint={t("dialog.bikeHint")}
-          emptyLabel={t("dialog.testBike")}
-        />
+        {!running && (
+          <>
+            <Select label={t("dialog.track")} hint={t("dialog.trackHint")} value={form.trackId} onChange={(e) => set("trackId", e.target.value)}>
+              <option value="">{t("anyTrack")}</option>
+              {tracks.map((track) => (
+                <option key={track.id} value={track.id}>
+                  {track.name}
+                </option>
+              ))}
+            </Select>
+            <BikeSelect
+              bikes={bikes}
+              value={form.bikeId}
+              onChange={(bike) => set("bikeId", bike?.id ?? "")}
+              label={t("dialog.bike")}
+              hint={t("dialog.bikeHint")}
+              emptyLabel={t("dialog.testBike")}
+            />
+          </>
+        )}
         <Textarea label={t("dialog.notes")} rows={2} maxLength={1000} value={form.notes} onChange={(e) => set("notes", e.target.value)} />
         {save.isError && (
           <p className="goals__error" role="alert">

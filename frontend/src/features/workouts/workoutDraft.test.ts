@@ -113,7 +113,7 @@ describe("draft ⇄ payload", () => {
 });
 
 describe("validation", () => {
-  const withStep = (patch: Partial<DraftStep>): WorkoutDraft => ({ name: "x", description: "", tags: "", steps: [{ ...newStep(), ...patch }] });
+  const withStep = (patch: Partial<DraftStep>): WorkoutDraft => ({ name: "x", description: "", tags: "", sport: "cycling", steps: [{ ...newStep(), ...patch }] });
   const errorsOf = (draft: WorkoutDraft) => Object.values(draftErrors(draft).nodes).flat();
 
   it.each<[Partial<DraftStep>, string]>([
@@ -134,15 +134,30 @@ describe("validation", () => {
     expect(errorsOf(withStep(patch))).toEqual([field]);
   });
 
+  it("a run has pace and heart-rate targets, a ride no pace", () => {
+    const run = (patch: Partial<DraftStep>): WorkoutDraft => ({ ...withStep(patch), sport: "running" });
+    expect(errorsOf(run({ paceUnit: "threshold_pct", paceLow: "95", paceHigh: "102" }))).toEqual([]);
+    expect(errorsOf(run({ paceUnit: "s_per_km", paceLow: "4:30", paceHigh: "4:40" }))).toEqual([]);
+    expect(errorsOf(run({ paceUnit: "s_per_km", paceLow: "4:40", paceHigh: "4:30" }))).toEqual(["paceHigh"]);
+    expect(errorsOf(run({ paceUnit: "threshold_pct", paceLow: "200" }))).toEqual(["paceLow"]);
+    expect(errorsOf(run({ hrUnit: "bpm", hrLow: "150", hrHigh: "140" }))).toEqual(["hrHigh"]);
+    expect(errorsOf(run({ lengthMode: "laps", laps: "4" }))).toEqual(["sport"]);
+    expect(errorsOf(withStep({ paceUnit: "threshold_pct", paceLow: "95" }))).toEqual(["sport"]);
+
+    const payload = draftPayload({ ...run({ paceUnit: "s_per_km", paceLow: "4:30", paceHigh: "4:40", hrUnit: "lthr_pct", hrLow: "90" }), name: "x" });
+    expect(payload?.sport).toBe("running");
+    expect(payload?.steps[0]).toMatchObject({ pace: { unit: "s_per_km", low: 270, high: 280 }, heart_rate: { unit: "lthr_pct", low: 90, high: null } });
+  });
+
   it("an open step and a lone watt value are fine", () => {
     expect(errorsOf(withStep({ lengthMode: "open", powerUnit: "watts", powerLow: "400" }))).toEqual([]);
   });
 
   it("flags a repeat's count and an empty repeat", () => {
     const repeat: DraftRepeat = { ...newRepeat(), count: "1", steps: [] };
-    const errors = draftErrors({ name: "x", description: "", tags: "", steps: [repeat] });
+    const errors = draftErrors({ name: "x", description: "", tags: "", sport: "cycling", steps: [repeat] });
     expect(errors.nodes[repeat.id]).toEqual(["count", "empty"]);
-    expect(draftSteps({ name: "", description: "", tags: "", steps: [repeat] })).toBeNull();
+    expect(draftSteps({ name: "", description: "", tags: "", sport: "cycling", steps: [repeat] })).toBeNull();
   });
 
   it("the chart doesn't wait for a name, the save does", () => {
@@ -153,9 +168,9 @@ describe("validation", () => {
   });
 
   it("refuses an empty workout and more than a head unit takes", () => {
-    expect(draftErrors({ name: "x", description: "", tags: "", steps: [] }).steps).toBe("empty");
+    expect(draftErrors({ name: "x", description: "", tags: "", sport: "cycling", steps: [] }).steps).toBe("empty");
     const many = Array.from({ length: 6 }, () => ({ ...newRepeat(), steps: Array.from({ length: 20 }, () => newStep()) }));
-    expect(draftErrors({ name: "x", description: "", tags: "", steps: many }).steps).toBe("tooMany");
+    expect(draftErrors({ name: "x", description: "", tags: "", sport: "cycling", steps: many }).steps).toBe("tooMany");
   });
 
   it("too many or too long tags", () => {

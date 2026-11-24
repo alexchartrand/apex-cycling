@@ -3,7 +3,7 @@ import { useState } from "react";
 import { useTranslation } from "react-i18next";
 import { errorMessage } from "../../api/errors";
 import { Button, Menu, MenuItem, MenuLabel, MenuSeparator, useToast } from "../../components/ui";
-import { EXPORT_FORMATS, type ExportFormat } from "./types";
+import { exportFormatsFor, type ExportFormat, type WorkoutSport } from "./types";
 import { WORKOUT_CARD_SIZES, type WorkoutCardSize } from "./workoutCard";
 
 /**
@@ -13,9 +13,12 @@ import { WORKOUT_CARD_SIZES, type WorkoutCardSize } from "./workoutCard";
 export function DownloadMenu({
   download,
   card,
+  sport,
 }: {
   download: (format: ExportFormat) => Promise<void>;
   card?: (size: WorkoutCardSize) => Promise<"shared" | "downloaded" | "cancelled">;
+  /** A run downloads as a watch (.fit) workout only. */
+  sport?: WorkoutSport;
 }) {
   const { t } = useTranslation("workouts");
   const { t: ts } = useTranslation("share");
@@ -27,7 +30,7 @@ export function DownloadMenu({
     try {
       await download(format);
     } catch (error) {
-      toast({ title: errorMessage(error, { 409: t("download.needsFtp") }), tone: "error" });
+      toast({ title: errorMessage(error, { 409: sport === "running" ? t("download.needsThreshold") : t("download.needsFtp") }), tone: "error" });
     } finally {
       setPending(false);
     }
@@ -54,7 +57,7 @@ export function DownloadMenu({
         </Button>
       }
     >
-      {EXPORT_FORMATS.map((format) => (
+      {exportFormatsFor(sport).map((format) => (
         <MenuItem key={format} onSelect={() => void run(format)}>
           {t(`download.formats.${format}`)}
         </MenuItem>

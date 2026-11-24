@@ -13,15 +13,15 @@ import { pageShown } from "../features/sports/registry";
 import { useAthleteSports } from "../features/sports/useMySports";
 import "../features/coaching/Coaching.css";
 
-type Page = "summary" | "log" | "records" | "progress" | "power" | "season" | "plans" | "ai";
-const PAGES: readonly Page[] = ["summary", "log", "records", "progress", "power", "season", "plans", "ai"];
+type Page = "summary" | "log" | "records" | "progress" | "power" | "running" | "season" | "plans" | "ai";
+const PAGES: readonly Page[] = ["summary", "log", "records", "progress", "power", "running", "season", "plans", "ai"];
 
 /** The coach view's tabs, grouped like the app's hubs. */
 const SECTIONS = {
   summary: ["summary"],
   log: ["log"],
   train: ["plans", "season", "ai"],
-  progress: ["progress", "records", "power"],
+  progress: ["progress", "records", "power", "running"],
 } as const satisfies Record<string, readonly Page[]>;
 type Section = keyof typeof SECTIONS;
 

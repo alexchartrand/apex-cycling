@@ -1,6 +1,14 @@
 import type { StartType } from "../training/types";
 
-export type PredictionProblem = "no_track" | "no_track_length" | "no_weight" | "no_power" | "no_cda";
+export type PredictionProblem = "no_track" | "no_track_length" | "no_weight" | "no_power" | "no_cda" | "no_runs";
+
+/** A running goal's predicted time: Riegel from the best recent effort nearest its distance. */
+export interface RunGoalPrediction {
+  time_ms: number;
+  source_distance_key: string;
+  source_time_s: number;
+  source_on: string;
+}
 
 export interface GoalBest {
   time_ms: number;
@@ -24,8 +32,10 @@ export interface GoalPrediction {
 
 export interface Goal {
   id: string;
+  /** A track event, or a running distance `run_<key>` (no start, track or bike). */
   event_key: string;
-  start_type: StartType;
+  sport?: "track_cycling" | "running";
+  start_type: StartType | null;
   track_id: string | null;
   track_name: string | null;
   bike_id: string | null;
@@ -43,12 +53,13 @@ export interface Goal {
   progress: number | null;
   days_left: number;
   prediction: GoalPrediction | null;
+  run_prediction?: RunGoalPrediction | null;
   prediction_problem: PredictionProblem | null;
 }
 
 export interface GoalCreate {
   event_key: string;
-  start_type: "standing" | "flying";
+  start_type: "standing" | "flying" | null;
   target_time_ms: number;
   target_date: string;
   track_id: string | null;

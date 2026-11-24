@@ -1,4 +1,6 @@
 import { useState } from "react";
+import { pageShown } from "../sports/registry";
+import { useMySports } from "../sports/useMySports";
 import { Area, AreaChart, CartesianGrid, Line, LineChart, ReferenceLine, Tooltip, XAxis, YAxis } from "recharts";
 import { useTranslation } from "react-i18next";
 import { Link } from "react-router-dom";
@@ -28,6 +30,7 @@ export function FitnessCard({
 }) {
   const canEdit = useCanEdit();
   const path = useAthletePath();
+  const { sports } = useMySports();
   const { t } = useTranslation(["activities", "common"]);
   const fmt = useFormat();
   const [days, setDays] = useState<Range>(90);
@@ -124,8 +127,18 @@ export function FitnessCard({
       {!compact && unrated > 0 && <p className="source-card__note">{t("fitness.unrated", { count: unrated })}</p>}
       {!compact && (
         <p className="source-card__note">
-          <Link to={path("/power")}>{t("fitness.powerCurveLink")}</Link>
-          {" · "}
+          {pageShown("power", sports) && (
+            <>
+              <Link to={path("/power")}>{t("fitness.powerCurveLink")}</Link>
+              {" · "}
+            </>
+          )}
+          {pageShown("running", sports) && (
+            <>
+              <Link to={path("/running")}>{t("fitness.runningLink")}</Link>
+              {" · "}
+            </>
+          )}
           {canEdit && <Link to="/settings/physiology">{t("fitness.managePhysiology")}</Link>}
         </p>
       )}

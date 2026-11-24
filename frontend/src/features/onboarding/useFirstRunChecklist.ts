@@ -4,6 +4,8 @@ import { useCurrentMetrics } from "../athletes/useAthlete";
 import { useViewingAthleteId } from "../athletes/viewing";
 import { useTransponderAssignments } from "../connections/useConnections";
 import { useMyCoaches } from "../coaching/useCoaching";
+import { useActivitiesRange } from "../activities/useActivities";
+import { useMySports } from "../sports/useMySports";
 import { buildChecklist, dismiss, isDismissed } from "./checklist";
 
 /**
@@ -17,15 +19,27 @@ export function useFirstRunChecklist() {
   const assignments = useTransponderAssignments(athleteId);
   const metrics = useCurrentMetrics(athleteId);
   const coaches = useMyCoaches();
+  const { sports } = useMySports();
+  const track = sports.has("track_cycling");
+  const recordings = useActivitiesRange(track ? "" : athleteId, { limit: 1 });
   const [hiddenNow, setHiddenNow] = useState(false);
 
-  const loaded = athlete != null && assignments.data !== undefined && metrics.data !== undefined && coaches.data !== undefined;
+  const loaded =
+    athlete != null &&
+    assignments.data !== undefined &&
+    metrics.data !== undefined &&
+    coaches.data !== undefined &&
+    (track || recordings.data !== undefined);
   const checklist = loaded
     ? buildChecklist({
         transponders: assignments.data!.length,
         weightKg: metrics.data!.weight_kg?.value ?? null,
         clubs: athlete.club_ids.length,
         activeCoaches: coaches.data!.filter((link) => link.status === "active").length,
+        track,
+        running: sports.has("running"),
+        activities: recordings.data?.length ?? 0,
+        thresholdPaceS: metrics.data!.threshold_pace_s_per_km?.value ?? null,
       })
     : null;
 

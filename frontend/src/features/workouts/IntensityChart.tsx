@@ -8,7 +8,7 @@ const HEIGHT = 200;
 // A sprint of a few seconds in an hour-long workout would be invisible.
 const MIN_BAR_WIDTH = 2;
 
-/** The workout as ridden: a bar per step, height = intensity (fraction of FTP), FTP dashed. */
+/** The workout as ridden: a bar per step, height = intensity (fraction of FTP, or of threshold pace for a run), that line dashed. */
 export function IntensityChart({ segments }: { segments: ProfileSegment[] }) {
   const { t } = useTranslation("workouts");
   const fmt = useFormat();
@@ -56,7 +56,7 @@ export function IntensityChart({ segments }: { segments: ProfileSegment[] }) {
           <line className="workout-chart__ftp" x1={0} x2={WIDTH} y1={ftpY} y2={ftpY} vectorEffect="non-scaling-stroke" />
         </svg>
         <span className="workout-chart__ftp-label" style={{ top: `${(ftpY / HEIGHT) * 100}%` }}>
-          {t("chart.ftp")}
+          {segments.some((segment) => segment.pace_low != null) ? t("chart.threshold") : t("chart.ftp")}
         </span>
       </div>
       <div className="workout-chart__axis" aria-hidden>

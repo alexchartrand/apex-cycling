@@ -3,6 +3,8 @@ import { useTranslation } from "react-i18next";
 import { ButtonLink, Card, StatTile } from "../../components/ui";
 import { useFormat } from "../../i18n/useFormat";
 import { useAthletePath } from "../athletes/athleteScope";
+import { paceText } from "../../i18n/format";
+import { typeFeatures } from "./activityTypes";
 import { TypeBadge } from "./TypeBadge";
 import { useActivitiesRange } from "./useActivities";
 
@@ -45,7 +47,10 @@ export function LatestActivityCard({ athleteId }: { athleteId: string }) {
         {latest.distance_m != null && latest.distance_m > 0 && (
           <StatTile label={t("home:latestActivity.distance")} icon={<Route aria-hidden />} value={fmt.distance(latest.distance_m)} />
         )}
-        {latest.avg_power_w != null && (
+        {typeFeatures(latest.activity_type).running && latest.avg_speed_mps != null && latest.avg_speed_mps > 0 && (
+          <StatTile label={t("activity.stats.avgPace")} icon={<Gauge aria-hidden />} value={paceText(1000 / latest.avg_speed_mps)} unit="/km" />
+        )}
+        {latest.avg_power_w != null && !typeFeatures(latest.activity_type).running && (
           <StatTile label={t("home:latestActivity.power")} icon={<Zap aria-hidden />} value={Math.round(latest.avg_power_w)} unit="W" />
         )}
         {latest.tss != null && (

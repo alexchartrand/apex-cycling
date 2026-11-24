@@ -1,7 +1,16 @@
-import type { Formatters } from "../../i18n/format";
+import { paceText, parsePace, type Formatters } from "../../i18n/format";
 import { parseTimeInput, timeToInput } from "../records/timeInput";
 import { EVENT_START_TYPES, STANDARD_EVENT_KEYS, type StandardEventKey } from "../records/types";
-import { isRepeat, type InnerRepeat, type StepKind, type Workout, type WorkoutItem, type WorkoutStep, type WorkoutWrite } from "./types";
+import {
+  isRepeat,
+  type InnerRepeat,
+  type StepKind,
+  type Workout,
+  type WorkoutItem,
+  type WorkoutSport,
+  type WorkoutStep,
+  type WorkoutWrite,
+} from "./types";
 
 /*
   The editor's copy of a workout: the step tree with every field as typed
@@ -18,6 +27,11 @@ export const LIMITS = {
   ftpPct: 300,
   watts: 3000,
   cadence: { min: 20, max: 250 },
+  /** % of threshold speed, and seconds per km (2:00–15:00). */
+  thresholdPct: { min: 40, max: 150 },
+  paceS: { min: 120, max: 900 },
+  hrPct: { min: 30, max: 120 },
+  bpm: { min: 30, max: 250 },
   count: { min: 2, max: 50 },
   chainring: { min: 10, max: 100 },
   cog: { min: 5, max: 60 },
@@ -46,6 +60,14 @@ export type DraftStep = {
   powerHigh: string;
   cadenceLow: string;
   cadenceHigh: string;
+  /** Running. "" = no pace target; s/km is typed as min:s ("4:30"). */
+  paceUnit: "" | "threshold_pct" | "s_per_km";
+  paceLow: string;
+  paceHigh: string;
+  /** "" = no heart-rate target. */
+  hrUnit: "" | "lthr_pct" | "max_hr_pct" | "bpm";
+  hrLow: string;
+  hrHigh: string;
   /** "" = none, else "1"…"10". */
   rpe: string;
   eventKey: "" | StandardEventKey;
@@ -58,7 +80,7 @@ export type DraftStep = {
 export type DraftRepeat = { id: string; type: "repeat"; count: string; steps: DraftNode[] };
 export type DraftNode = DraftStep | DraftRepeat;
 
-export type WorkoutDraft = { name: string; description: string; tags: string; steps: DraftNode[] };
+export type WorkoutDraft = { name: string; description: string; tags: string; sport: WorkoutSport; steps: DraftNode[] };
 
 export type StepField =
   | "duration"
@@ -68,6 +90,12 @@ export type StepField =
   | "powerHigh"
   | "cadenceLow"
   | "cadenceHigh"
+  | "paceLow"
+  | "paceHigh"
+  | "hrLow"
+  | "hrHigh"
+  /** A lap, event or gear in a running workout, or a pace in a ride. */
+  | "sport"
   | "targetTime"
   | "gear"
   | "count"
@@ -145,6 +173,12 @@ export function newStep(kind: StepKind = "work", duration = "5:00"): DraftStep {
     powerHigh: "",
     cadenceLow: "",
     cadenceHigh: "",
+    paceUnit: "",
+    paceLow: "",
+    paceHigh: "",
+    hrUnit: "",
+    hrLow: "",
+    hrHigh: "",
     rpe: "",
     eventKey: "",
     startType: "",
@@ -158,9 +192,13 @@ export function newRepeat(): DraftRepeat {
   return { id: nextId(), type: "repeat", count: "4", steps: [newStep("work", "1:00"), newStep("recovery", "1:00")] };
 }
 
-export function emptyDraft(): WorkoutDraft {
-  return { name: "", description: "", tags: "", steps: [newStep("warmup", "10:00"), newStep("work", "20:00"), newStep("cooldown", "10:00")] };
+export function emptyDraft(sport: WorkoutSport = "cycling"): WorkoutDraft {
+  return { name: "", description: "", tags: "", sport, steps: [newStep("warmup", "10:00"), newStep("work", "20:00"), newStep("cooldown", "10:00")] };
 }
+
+/** A pace as typed: % stays a number, s/km reads as min:s. */
+const paceInput = (unit: string | undefined, value: number | null | undefined, decimal: string) =>
+  value == null ? "" : unit === "s_per_km" ? paceText(value) : numberText(value, decimal);
 
 type Fmt = Pick<Formatters, "seconds" | "lapTime" | "language">;
 
@@ -180,6 +218,12 @@ function stepDraft(step: WorkoutStep, fmt: Fmt): DraftStep {
     powerHigh: numberText(step.power?.high, decimal),
     cadenceLow: numberText(step.cadence?.low, decimal),
     cadenceHigh: numberText(step.cadence?.high, decimal),
+    paceUnit: step.pace?.unit ?? "",
+    paceLow: paceInput(step.pace?.unit, step.pace?.low, decimal),
+    paceHigh: paceInput(step.pace?.unit, step.pace?.high, decimal),
+    hrUnit: step.heart_rate?.unit ?? "",
+    hrLow: numberText(step.heart_rate?.low, decimal),
+    hrHigh: numberText(step.heart_rate?.high, decimal),
     rpe: step.rpe != null ? String(step.rpe) : "",
     eventKey: (STANDARD_EVENT_KEYS as readonly string[]).includes(step.event_key ?? "") ? (step.event_key as StandardEventKey) : "",
     startType: step.start_type ?? "",
@@ -199,11 +243,12 @@ export function draftNodes(items: WorkoutItem[], fmt: Fmt): DraftNode[] {
   return items.map((item) => nodeDraft(item, fmt));
 }
 
-export function draftFrom(workout: Pick<Workout, "name" | "description" | "tags" | "steps">, fmt: Fmt): WorkoutDraft {
+export function draftFrom(workout: Pick<Workout, "name" | "description" | "tags" | "steps" | "sport">, fmt: Fmt): WorkoutDraft {
   return {
     name: workout.name,
     description: workout.description ?? "",
     tags: workout.tags.join(", "),
+    sport: workout.sport ?? "cycling",
     steps: draftNodes(workout.steps, fmt),
   };
 }
@@ -299,8 +344,30 @@ export function structureSize(nodes: DraftNode[]): number {
 
 // ---------------------------------------------------------------- validation & payload
 
-function stepErrors(step: DraftStep): StepField[] {
+/** A pace as typed → its number: % of threshold, or seconds per km from min:s. */
+function paceValue(unit: DraftStep["paceUnit"], text: string): number | null {
+  if (text.trim() === "") return null;
+  return unit === "s_per_km" ? (parsePace(text) ?? NaN) : parseNumber(text);
+}
+
+function stepErrors(step: DraftStep, sport: WorkoutSport): StepField[] {
   const errors: StepField[] = [];
+  if (sport === "running" && (step.lengthMode === "laps" || step.eventKey !== "" || step.chainring.trim() !== "" || step.cog.trim() !== "")) errors.push("sport");
+  if (sport !== "running" && step.paceUnit !== "") errors.push("sport");
+  if (step.paceUnit !== "") {
+    const { min, max } = step.paceUnit === "threshold_pct" ? LIMITS.thresholdPct : LIMITS.paceS;
+    const low = paceValue(step.paceUnit, step.paceLow);
+    const high = paceValue(step.paceUnit, step.paceHigh);
+    if (!inRange(low, min, max)) errors.push("paceLow");
+    else if (high != null && !inRange(high, low!, max)) errors.push("paceHigh");
+  }
+  if (step.hrUnit !== "") {
+    const { min, max } = step.hrUnit === "bpm" ? LIMITS.bpm : LIMITS.hrPct;
+    const low = parseNumber(step.hrLow);
+    const high = parseNumber(step.hrHigh);
+    if (!inRange(low, min, max, true)) errors.push("hrLow");
+    else if (high != null && !inRange(high, low!, max, true)) errors.push("hrHigh");
+  }
   if (step.lengthMode === "time" && !inRange(parseDuration(step.duration), 1, LIMITS.durationS)) errors.push("duration");
   if (step.lengthMode === "distance") {
     const distance = parseNumber(step.distance);
@@ -331,16 +398,16 @@ function stepErrors(step: DraftStep): StepField[] {
   return errors;
 }
 
-function collectErrors(nodes: DraftNode[], into: Record<string, StepField[]>) {
+function collectErrors(nodes: DraftNode[], into: Record<string, StepField[]>, sport: WorkoutSport) {
   for (const node of nodes) {
     let errors: StepField[];
     if (node.type === "repeat") {
       errors = [];
       if (!inRange(parseNumber(node.count), LIMITS.count.min, LIMITS.count.max, true)) errors.push("count");
       if (node.steps.length === 0 || node.steps.length > LIMITS.stepsPerRepeat) errors.push("empty");
-      collectErrors(node.steps, into);
+      collectErrors(node.steps, into, sport);
     } else {
-      errors = stepErrors(node);
+      errors = stepErrors(node, sport);
     }
     if (errors.length > 0) into[node.id] = errors;
   }
@@ -353,7 +420,7 @@ export function draftErrors(draft: WorkoutDraft): DraftErrors {
   if (tags.length > LIMITS.tags || tags.some((tag) => tag.length > LIMITS.tagLength)) errors.tags = true;
   if (draft.steps.length === 0) errors.steps = "empty";
   else if (draft.steps.length > LIMITS.topLevelItems || structureSize(draft.steps) > LIMITS.structureSize) errors.steps = "tooMany";
-  collectErrors(draft.steps, errors.nodes);
+  collectErrors(draft.steps, errors.nodes, draft.sport);
   return errors;
 }
 
@@ -375,6 +442,9 @@ function stepPayload(step: DraftStep): WorkoutStep {
     laps: step.lengthMode === "laps" ? number(step.laps) : null,
     power: step.powerUnit === "" ? null : { unit: step.powerUnit, low: number(step.powerLow)!, high: powerHigh },
     cadence: cadenceLow == null ? null : { low: cadenceLow, high: number(step.cadenceHigh) },
+    // Only when set: a ride's steps stay as they always were.
+    ...(step.paceUnit === "" ? {} : { pace: { unit: step.paceUnit, low: paceValue(step.paceUnit, step.paceLow)!, high: paceValue(step.paceUnit, step.paceHigh) } }),
+    ...(step.hrUnit === "" ? {} : { heart_rate: { unit: step.hrUnit, low: number(step.hrLow)!, high: number(step.hrHigh) } }),
     rpe: step.rpe === "" ? null : Number(step.rpe),
     event_key: step.eventKey || null,
     start_type: step.eventKey ? step.startType || null : null,
@@ -400,6 +470,7 @@ export function draftPayload(draft: WorkoutDraft): WorkoutWrite | null {
     name: draft.name.trim(),
     description: draft.description.trim() || null,
     tags: parseTags(draft.tags),
+    sport: draft.sport,
     steps: draft.steps.map(nodePayload),
   };
 }

@@ -22,7 +22,7 @@ export function useMySports(): { sports: ReadonlySet<Sport>; chosen: boolean } {
 export function useAthleteSports(athlete: Athlete | undefined): { sports: ReadonlySet<Sport>; chosen: boolean } {
   const chosen = (athlete?.sports?.length ?? 0) > 0;
   // Only asked when there's no choice to go by.
-  const guessFrom = chosen || !athlete ? "" : athlete.id;
+  const guessFrom = chosen || !athlete ? "" : (athlete.id ?? "");
   const tracks = useTracks(guessFrom);
   const assignments = useTransponderAssignments(guessFrom);
   const load = useWeeklyLoad(guessFrom, GUESS_WEEKS);

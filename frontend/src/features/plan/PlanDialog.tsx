@@ -74,7 +74,7 @@ export function PlanDialog({
   const errors = planFormErrors(form);
   const set = <K extends keyof PlanForm>(key: K, value: PlanForm[K]) => setForm((current) => ({ ...current, [key]: value }));
 
-  const estimate = useWorkoutEstimate(form.workout, ftp);
+  const estimate = useWorkoutEstimate(form.workout, ftp, form.sport);
 
   async function pickWorkout(workoutId: string) {
     if (!workoutId || workoutId === KEEP) return;

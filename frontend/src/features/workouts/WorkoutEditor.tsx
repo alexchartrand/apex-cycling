@@ -3,7 +3,7 @@ import { useState } from "react";
 import { useTranslation } from "react-i18next";
 import { Button, IconButton, Input, Select, Textarea } from "../../components/ui";
 import { EVENT_START_TYPES, STANDARD_EVENT_KEYS, type StandardEventKey } from "../records/types";
-import { STEP_KINDS, type StepKind } from "./types";
+import { STEP_KINDS, type StepKind, type WorkoutSport } from "./types";
 import {
   LIMITS,
   appendNode,
@@ -23,19 +23,25 @@ import {
 } from "./workoutDraft";
 
 type Change = (fn: (nodes: DraftNode[]) => DraftNode[]) => void;
-type Shared = { root: DraftNode[]; change: Change; errors: Record<string, StepField[]> | null };
+type Shared = { root: DraftNode[]; change: Change; errors: Record<string, StepField[]> | null; sport: WorkoutSport };
 
-/** The step tree as editable cards; `errors` is null until the user tries to save. */
+/**
+ * The step tree as editable cards; `errors` is null until the user tries to
+ * save. A running workout's steps have pace and heart-rate targets instead of
+ * power, laps, events and gears.
+ */
 export function WorkoutEditor({
   steps,
   onChange,
   errors,
+  sport = "cycling",
 }: {
   steps: DraftNode[];
   onChange: (steps: DraftNode[]) => void;
   errors: Record<string, StepField[]> | null;
+  sport?: WorkoutSport;
 }) {
-  const shared: Shared = { root: steps, change: (fn) => onChange(fn(steps)), errors };
+  const shared: Shared = { root: steps, change: (fn) => onChange(fn(steps)), errors, sport };
   return <NodeList nodes={steps} parentId={null} shared={shared} />;
 }
 
@@ -129,6 +135,10 @@ function StepCard({ step, shared, first, last }: { step: DraftStep; shared: Shar
   const set = (patch: Partial<DraftStep>) => shared.change((root) => updateNode(root, step.id, (node) => ({ ...(node as DraftStep), ...patch })));
   const name = step.label.trim() || t(`kinds.${step.kind}`);
   const powerSuffix = step.powerUnit === "watts" ? t("units.w") : "%";
+  const running = shared.sport === "running";
+  const paceSuffix = step.paceUnit === "s_per_km" ? t("units.perKm") : "%";
+  const hrSuffix = step.hrUnit === "bpm" ? t("units.bpm") : "%";
+  const cadenceUnit = running ? t("units.spm") : t("units.rpm");
 
   return (
     <section className={`workout-editor__step workout-editor__step--${step.kind}`} aria-label={name}>
@@ -152,11 +162,16 @@ function StepCard({ step, shared, first, last }: { step: DraftStep; shared: Shar
       </header>
 
       <div className="workout-editor__fields">
+        {errors.includes("sport") && (
+          <p className="workout-editor__error" role="alert">
+            {t("editor.errors.sport")}
+          </p>
+        )}
         <div className="workout-editor__group">
           <Select label={t("editor.length")} value={step.lengthMode} onChange={(e) => set({ lengthMode: e.target.value as LengthMode })}>
             <option value="time">{t("editor.lengthModes.time")}</option>
             <option value="distance">{t("editor.lengthModes.distance")}</option>
-            <option value="laps">{t("editor.lengthModes.laps")}</option>
+            {(!running || step.lengthMode === "laps") && <option value="laps">{t("editor.lengthModes.laps")}</option>}
             <option value="open">{step.eventKey ? t("editor.lengthModes.event") : t("editor.lengthModes.open")}</option>
           </Select>
           {step.lengthMode === "time" && (
@@ -185,6 +200,68 @@ function StepCard({ step, shared, first, last }: { step: DraftStep; shared: Shar
           )}
         </div>
 
+        {running && (
+          <div className="workout-editor__group">
+            <Select
+              label={t("editor.pace")}
+              value={step.paceUnit}
+              onChange={(e) => set({ paceUnit: e.target.value as DraftStep["paceUnit"], paceLow: "", paceHigh: "" })}
+            >
+              <option value="">{t("editor.noPower")}</option>
+              <option value="threshold_pct">{t("editor.paceThreshold")}</option>
+              <option value="s_per_km">{t("editor.paceAbsolute")}</option>
+            </Select>
+            {step.paceUnit !== "" && (
+              <>
+                <Input
+                  label={t("editor.from")}
+                  inputMode={step.paceUnit === "s_per_km" ? "text" : "decimal"}
+                  placeholder={step.paceUnit === "s_per_km" ? "4:30" : "95"}
+                  suffix={paceSuffix}
+                  value={step.paceLow}
+                  error={error("paceLow")}
+                  hint={step.paceLow === "" ? t("editor.paceHint") : undefined}
+                  onChange={(e) => set({ paceLow: e.target.value })}
+                />
+                <Input
+                  label={t("editor.to")}
+                  inputMode={step.paceUnit === "s_per_km" ? "text" : "decimal"}
+                  suffix={paceSuffix}
+                  placeholder={t("editor.optional")}
+                  value={step.paceHigh}
+                  error={error("paceHigh")}
+                  onChange={(e) => set({ paceHigh: e.target.value })}
+                />
+              </>
+            )}
+          </div>
+        )}
+
+        <div className="workout-editor__group">
+          <Select label={t("editor.heartRate")} value={step.hrUnit} onChange={(e) => set({ hrUnit: e.target.value as DraftStep["hrUnit"] })}>
+            <option value="">{t("editor.noPower")}</option>
+            <option value="lthr_pct">{t("units.lthrPct")}</option>
+            <option value="max_hr_pct">{t("units.maxHrPct")}</option>
+            <option value="bpm">{t("units.bpm")}</option>
+          </Select>
+          {step.hrUnit !== "" && (
+            <>
+              <Input label={t("editor.from")} inputMode="numeric" suffix={hrSuffix} value={step.hrLow} error={error("hrLow")} onChange={(e) => set({ hrLow: e.target.value })} />
+              <Input
+                label={t("editor.to")}
+                inputMode="numeric"
+                suffix={hrSuffix}
+                placeholder={t("editor.optional")}
+                value={step.hrHigh}
+                error={error("hrHigh")}
+                onChange={(e) => set({ hrHigh: e.target.value })}
+              />
+            </>
+          )}
+        </div>
+
+        {/* A run's power (Stryd, a watch) only when it already has a power target. */}
+        {(!running || step.powerUnit !== "") && (
         <div className="workout-editor__group">
           <Select label={t("editor.power")} value={step.powerUnit} onChange={(e) => set({ powerUnit: e.target.value as DraftStep["powerUnit"] })}>
             <option value="">{t("editor.noPower")}</option>
@@ -207,11 +284,13 @@ function StepCard({ step, shared, first, last }: { step: DraftStep; shared: Shar
           )}
         </div>
 
+        )}
+
         <div className="workout-editor__group">
           <Input
             label={t("editor.cadence")}
             inputMode="numeric"
-            suffix={t("units.rpm")}
+            suffix={cadenceUnit}
             value={step.cadenceLow}
             error={error("cadenceLow")}
             onChange={(e) => set({ cadenceLow: e.target.value })}
@@ -219,7 +298,7 @@ function StepCard({ step, shared, first, last }: { step: DraftStep; shared: Shar
           <Input
             label={t("editor.to")}
             inputMode="numeric"
-            suffix={t("units.rpm")}
+            suffix={cadenceUnit}
             placeholder={t("editor.optional")}
             value={step.cadenceHigh}
             error={error("cadenceHigh")}
@@ -280,9 +359,9 @@ function StepCard({ step, shared, first, last }: { step: DraftStep; shared: Shar
           <Textarea label={t("editor.notes")} rows={2} maxLength={500} value={step.notes} onChange={(e) => set({ notes: e.target.value })} />
         )}
 
-        {(!showTrack || !showNotes) && (
+        {((!showTrack && !running) || !showNotes) && (
           <div className="workout-editor__more">
-            {!showTrack && (
+            {!showTrack && !running && (
               <Button size="sm" variant="ghost" icon={<Plus aria-hidden />} onClick={() => setShowTrack(true)}>
                 {t("editor.addTrack")}
               </Button>

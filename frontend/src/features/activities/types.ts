@@ -31,6 +31,9 @@ export interface Activity {
   avg_power_w: number | null;
   max_power_w: number | null;
   normalized_power_w: number | null;
+  /** Running: normalized and average grade-adjusted speed (m/s). */
+  ngp_mps?: number | null;
+  avg_gap_mps?: number | null;
   tss: number | null;
   avg_heart_rate: number | null;
   max_heart_rate: number | null;
@@ -78,6 +81,11 @@ export interface ActivityStreams {
   speed_mps: (number | null)[] | null;
   distance_m: (number | null)[] | null;
   altitude_m: (number | null)[] | null;
+  /** Running dynamics (a running watch, chest strap or footpod). */
+  stride_length_m?: (number | null)[] | null;
+  vertical_oscillation_mm?: (number | null)[] | null;
+  ground_contact_ms?: (number | null)[] | null;
+  vertical_ratio_pct?: (number | null)[] | null;
 }
 
 export interface ZoneDistribution {
@@ -97,6 +105,34 @@ export interface ActivityAnalysis {
   power_zones: ZoneDistribution | null;
   hr_zones: ZoneDistribution | null;
   power_curve: { duration_s: number; power_w: number }[];
+  /** Running: thresholds that day, time in pace zones (limits in m/s) and the run's best efforts. */
+  threshold_pace_s_per_km?: number | null;
+  lthr?: number | null;
+  pace_zones?: ZoneDistribution | null;
+  /** What the heart-rate zones are shares of. */
+  hr_zone_basis?: "max_hr" | "lthr";
+  best_efforts?: BestEffort[];
+}
+
+/** The fastest time over a standard running distance (`RUNNING_DISTANCES` keys, backend `analysis/running.py`). */
+export interface BestEffort {
+  distance_key: string;
+  distance_m: number;
+  time_s: number;
+}
+
+export interface BestEffortPoint extends BestEffort {
+  activity_id: string;
+  start_time: string;
+}
+
+export interface RunningProfile {
+  days: number;
+  best_efforts: BestEffortPoint[];
+  critical_speed: { cs_mps: number; d_prime_m: number; r_squared: number; points: number } | null;
+  threshold_pace_current_s_per_km: number | null;
+  threshold_pace_suggestion: { threshold_pace_s_per_km: number; basis: "critical_speed" | "riegel" } | null;
+  predictions: { distance_key: string; distance_m: number; time_s: number; source_key: string }[];
 }
 
 export interface SessionSuggestion {

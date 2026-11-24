@@ -43,21 +43,59 @@ export interface TypeFeatures {
   gearing: boolean;
   /** Elevation gain is worth a stat tile. */
   elevation: boolean;
+  /** Running: pace instead of speed, cadence in steps/min, pace zones and best efforts. */
+  running: boolean;
+  /** Grade-adjusted pace is worth a tile (not on a treadmill, which has no grade). */
+  gap: boolean;
 }
 
 const ALL_CHANNELS: readonly Channel[] = ["power", "heartRate", "cadence", "speed", "altitude"];
+const RUN_DYNAMICS: readonly Channel[] = ["strideLength", "verticalOscillation", "groundContact", "verticalRatio"];
+const NO_RUN = { running: false, gap: false } as const;
 
 export const TYPE_FEATURES: Record<ActivityType, TypeFeatures> = {
-  cycling: { channels: ALL_CHANNELS, distanceAxis: true, power: true, gearing: false, elevation: true },
-  track_cycling: { channels: ["power", "heartRate", "cadence", "speed"], distanceAxis: true, power: true, gearing: true, elevation: false },
+  cycling: { channels: ALL_CHANNELS, distanceAxis: true, power: true, gearing: false, elevation: true, ...NO_RUN },
+  track_cycling: {
+    channels: ["power", "heartRate", "cadence", "speed"],
+    distanceAxis: true,
+    power: true,
+    gearing: true,
+    elevation: false,
+    ...NO_RUN,
+  },
   // Zwift and the like simulate a real road, altitude and distance included.
-  indoor_cycling: { channels: ALL_CHANNELS, distanceAxis: true, power: true, gearing: false, elevation: true },
-  running: { channels: ALL_CHANNELS, distanceAxis: true, power: true, gearing: false, elevation: true },
-  trail_running: { channels: ALL_CHANNELS, distanceAxis: true, power: true, gearing: false, elevation: true },
+  indoor_cycling: { channels: ALL_CHANNELS, distanceAxis: true, power: true, gearing: false, elevation: true, ...NO_RUN },
+  // A run's power (Stryd, a watch) is charted but never analysed as cycling power.
+  running: {
+    channels: ["pace", "heartRate", "cadence", "power", "altitude", ...RUN_DYNAMICS],
+    distanceAxis: true,
+    power: false,
+    gearing: false,
+    elevation: true,
+    running: true,
+    gap: true,
+  },
+  trail_running: {
+    channels: ["pace", "heartRate", "cadence", "power", "altitude", ...RUN_DYNAMICS],
+    distanceAxis: true,
+    power: false,
+    gearing: false,
+    elevation: true,
+    running: true,
+    gap: true,
+  },
   // A treadmill's "altitude" is a constant or an incline setting, not a climb.
-  treadmill: { channels: ["power", "heartRate", "cadence", "speed"], distanceAxis: true, power: true, gearing: false, elevation: false },
-  strength: { channels: ["heartRate"], distanceAxis: false, power: false, gearing: false, elevation: false },
-  other: { channels: ALL_CHANNELS, distanceAxis: true, power: true, gearing: false, elevation: true },
+  treadmill: {
+    channels: ["pace", "heartRate", "cadence", "power", ...RUN_DYNAMICS],
+    distanceAxis: true,
+    power: false,
+    gearing: false,
+    elevation: false,
+    running: true,
+    gap: false,
+  },
+  strength: { channels: ["heartRate"], distanceAxis: false, power: false, gearing: false, elevation: false, ...NO_RUN },
+  other: { channels: ALL_CHANNELS, distanceAxis: true, power: true, gearing: false, elevation: true, ...NO_RUN },
 };
 
 export function typeFeatures(type: ActivityType): TypeFeatures {

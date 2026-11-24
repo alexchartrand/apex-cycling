@@ -2,7 +2,7 @@ import { useTranslation } from "react-i18next";
 import { useFormat } from "../../i18n/useFormat";
 import { useRecords } from "../records/useRecords";
 import { renderPng, saveImage, type ShareOutcome } from "../share/renderShareCard";
-import { useEstimateFtp } from "./useWorkouts";
+import { useEstimateFtp, useRunThresholds } from "./useWorkouts";
 import { bestTimes, CARD_LAYOUTS, drawWorkoutCard, workoutCardFileName, workoutCardModel, type WorkoutCardInput, type WorkoutCardSize, type WorkoutCardTexts } from "./workoutCard";
 
 export type WorkoutCardSource = Omit<WorkoutCardInput, "ftpW" | "bests">;
@@ -17,6 +17,7 @@ export function useWorkoutCard(athleteId: string | undefined) {
   const { t: tr } = useTranslation("records");
   const fmt = useFormat();
   const ftpW = useEstimateFtp();
+  const thresholdPaceS = useRunThresholds().threshold_pace_s_per_km;
   const records = useRecords(athleteId ?? "");
 
   const texts: WorkoutCardTexts = {
@@ -32,11 +33,20 @@ export function useWorkoutCard(athleteId: string | undefined) {
     tss: (value) => t("tssValue", { value }),
     ftp: (watts) => t("card.ftp", { watts }),
     noFtp: t("card.noFtp"),
-    units: { ftpPct: t("units.ftpPct"), w: t("units.w"), rpm: t("units.rpm") },
+    units: {
+      ftpPct: t("units.ftpPct"),
+      w: t("units.w"),
+      rpm: t("units.rpm"),
+      perKm: t("units.perKm"),
+      thresholdPct: t("units.thresholdPct"),
+      lthrPct: t("units.lthrPct"),
+      maxHrPct: t("units.maxHrPct"),
+      bpm: t("units.bpm"),
+    },
   };
 
   return async function makeCard(source: WorkoutCardSource, size: WorkoutCardSize): Promise<ShareOutcome> {
-    const model = workoutCardModel({ ...source, ftpW, bests: bestTimes(records.data ?? []) }, texts, fmt);
+    const model = workoutCardModel({ ...source, ftpW, thresholdPaceS, bests: bestTimes(records.data ?? []) }, texts, fmt);
     const layout = CARD_LAYOUTS[size];
     const blob = await renderPng(layout.width, layout.height, (ctx) => drawWorkoutCard(ctx, model, size, (count) => t("card.more", { count })));
     // A real download, not the share sheet: the card is a file to print or set as wallpaper.

@@ -42,6 +42,16 @@ export default {
         hint: "Your laps are imported after every session.",
         action: "Connect",
       },
+      recordings: {
+        title: "Import your training",
+        hint: "Upload files from your watch or bike computer, or connect Intervals.icu or Strava.",
+        action: "Import",
+      },
+      runPhysiology: {
+        title: "Add your threshold pace",
+        hint: "Pace zones, training load and workout targets are measured against it.",
+        action: "Add",
+      },
       physiology: {
         title: "Add your weight and FTP",
         hint: "Weight gives W/kg and the aero lab; FTP only matters if you train with power.",

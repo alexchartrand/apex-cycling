@@ -28,6 +28,7 @@ const EquipmentPage = lazy(() => import("./routes/EquipmentPage").then((m) => ({
 const AeroPage = lazy(() => import("./routes/AeroPage").then((m) => ({ default: m.AeroPage })));
 const ImportPage = lazy(() => import("./routes/ImportPage").then((m) => ({ default: m.ImportPage })));
 const PowerCurvePage = lazy(() => import("./routes/PowerCurvePage").then((m) => ({ default: m.PowerCurvePage })));
+const RunningPage = lazy(() => import("./routes/RunningPage").then((m) => ({ default: m.RunningPage })));
 const JoinPage = lazy(() => import("./routes/JoinPage").then((m) => ({ default: m.JoinPage })));
 const LogPage = lazy(() => import("./routes/LogPage").then((m) => ({ default: m.LogPage })));
 const ProgressPage = lazy(() => import("./routes/ProgressPage").then((m) => ({ default: m.ProgressPage })));
@@ -82,6 +83,7 @@ export function App() {
           <Route path="/records" element={<RecordsPage />} />
           <Route path="/progress" element={<ProgressPage />} />
           <Route path="/power" element={<PowerCurvePage />} />
+          <Route path="/running" element={<RunningPage />} />
           <Route path="/season" element={<SeasonPage />} />
           <Route path="/plans" element={<TrainingPlansPage />} />
           <Route path="/plans/new" element={<TrainingPlanEditPage />} />
@@ -106,6 +108,7 @@ export function App() {
             <Route path="records" element={<RecordsPage />} />
             <Route path="progress" element={<ProgressPage />} />
             <Route path="power" element={<PowerCurvePage />} />
+            <Route path="running" element={<RunningPage />} />
             <Route path="season" element={<SeasonPage />} />
             <Route path="plans" element={<TrainingPlansPage />} />
             <Route path="plans/new" element={<TrainingPlanEditPage />} />

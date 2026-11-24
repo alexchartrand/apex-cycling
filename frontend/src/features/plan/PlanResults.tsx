@@ -1,6 +1,7 @@
 import { useTranslation } from "react-i18next";
 import { Link } from "react-router-dom";
 import { Badge, type BadgeTone } from "../../components/ui";
+import { paceText } from "../../i18n/format";
 import { useFormat } from "../../i18n/useFormat";
 import { formatRecordTime } from "../records/timeInput";
 import type { StandardEventKey } from "../records/types";
@@ -23,7 +24,7 @@ export function PlanResults({ athleteId, planId, eventId }: { athleteId: string;
 
   if (comparison.isLoading) return <p className="plan-detail__hint">{t("results.loading")}</p>;
   if (comparison.isError || !comparison.data) return <p role="alert">{t("results.error")}</p>;
-  const { reps, measured, hits, recording, steps, power_measured, power_hits } = comparison.data;
+  const { reps, measured, hits, recording, steps, power_measured, power_hits, pace_measured = 0, pace_hits = 0 } = comparison.data;
   if (reps.length === 0 && steps.length === 0) {
     return recording ? null : <p className="plan-detail__hint">{t("results.noRecording")}</p>;
   }
@@ -66,6 +67,7 @@ export function PlanResults({ athleteId, planId, eventId }: { athleteId: string;
             <p className="plan-detail__hint">
               {t("results.readFrom")} <Link to={path(`/activities/${recording.id}`)}>{recording.name ?? t("detail.ride")}</Link>
               {power_measured > 0 && ` · ${t("results.powerSummary", { hits: power_hits, measured: power_measured })}`}
+              {pace_measured > 0 && ` · ${t("results.paceSummary", { hits: pace_hits, measured: pace_measured })}`}
             </p>
           )}
           <ul className="plan-results__list" aria-label={t("results.steps")}>
@@ -92,10 +94,22 @@ function StepRow({ step }: { step: StepResult }) {
       : step.power
         ? `${range(step.power.low, step.power.high)} ${step.power.unit === "ftp_pct" ? tw("units.ftpPct") : tw("units.w")}`
         : null;
+  const running = step.pace != null;
+  const cadenceUnit = running ? tw("units.spm") : tw("units.rpm");
+  // Speeds (slow, fast) read as paces, faster first.
+  const paceTarget =
+    step.pace_low_mps != null && step.pace_high_mps != null
+      ? step.pace_high_mps - step.pace_low_mps > 0.005
+        ? `${paceText(1000 / step.pace_high_mps)}–${paceText(1000 / step.pace_low_mps)} ${tw("units.perKm")}`
+        : `${paceText(1000 / step.pace_low_mps)} ${tw("units.perKm")}`
+      : null;
+  const hrTarget = step.hr_low_bpm != null && step.hr_high_bpm != null ? `${range(step.hr_low_bpm, step.heart_rate?.high != null ? step.hr_high_bpm : null)} ${tw("units.bpm")}` : null;
   const figures = [
+    paceTarget && `${step.avg_speed_mps ? `${paceText(1000 / step.avg_speed_mps)} ${tw("units.perKm")}` : "–"} / ${paceTarget}`,
+    hrTarget && `${step.avg_heart_rate != null ? `${fmt.number(step.avg_heart_rate, 0)} ${tw("units.bpm")}` : "–"} / ${hrTarget}`,
     powerTarget && `${step.avg_power_w != null ? `${fmt.number(step.avg_power_w, 0)} ${tw("units.w")}` : "–"} / ${powerTarget}`,
     step.cadence &&
-      `${step.avg_cadence != null ? `${fmt.number(step.avg_cadence, 0)} ${tw("units.rpm")}` : "–"} / ${range(step.cadence.low, step.cadence.high)} ${tw("units.rpm")}`,
+      `${step.avg_cadence != null ? `${fmt.number(step.avg_cadence, 0)} ${cadenceUnit}` : "–"} / ${range(step.cadence.low, step.cadence.high)} ${cadenceUnit}`,
   ].filter(Boolean);
 
   return (
@@ -106,7 +120,9 @@ function StepRow({ step }: { step: StepResult }) {
       </span>
       <span className="plan-results__figures">{figures.join(" · ")}</span>
       <span className="plan-results__badges">
+        {step.pace_status && <Badge tone={STEP_TONES[step.pace_status]}>{t(`results.stepStatus.${step.pace_status}`)}</Badge>}
         {step.power_status && <Badge tone={STEP_TONES[step.power_status]}>{t(`results.stepStatus.${step.power_status}`)}</Badge>}
+        {step.hr_status && <Badge tone={STEP_TONES[step.hr_status]}>{t("results.heartRate", { status: t(`results.stepStatus.${step.hr_status}`) })}</Badge>}
         {step.cadence_status && (
           <Badge tone={STEP_TONES[step.cadence_status]}>{t("results.cadence", { status: t(`results.stepStatus.${step.cadence_status}`) })}</Badge>
         )}

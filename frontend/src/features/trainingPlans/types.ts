@@ -3,8 +3,8 @@
 import type { Sport as AthleteSport } from "../sports/registry";
 
 /** The sports a plan can be for (backend `kinds.PLAN_SPORTS`), a subset of the athlete sports. */
-export type Sport = Extract<AthleteSport, "cycling" | "track_cycling">;
-export const SPORTS: Sport[] = ["cycling", "track_cycling"];
+export type Sport = Extract<AthleteSport, "cycling" | "track_cycling" | "running">;
+export const SPORTS: Sport[] = ["cycling", "track_cycling", "running"];
 
 export type PhaseKind = "base" | "build" | "peak" | "taper" | "race" | "recovery" | "transition";
 export const PHASE_KINDS: PhaseKind[] = ["base", "build", "peak", "taper", "race", "recovery", "transition"];

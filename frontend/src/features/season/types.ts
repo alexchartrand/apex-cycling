@@ -41,7 +41,8 @@ export interface SeasonWrite {
 export interface CompetitionGoal {
   id: string;
   event_key: string;
-  start_type: StartType;
+  /** None for a running distance (`run_10k`…). */
+  start_type: StartType | null;
   target_time_ms: number;
 }
 

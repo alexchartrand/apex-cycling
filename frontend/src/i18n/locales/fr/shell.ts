@@ -12,6 +12,7 @@ export default {
     workouts: "Entraînements",
     aiCoach: "Coach IA",
     power: "Puissance",
+    running: "Course à pied",
     tools: "Outils",
     aero: "Labo aéro",
     equipment: "Équipement",

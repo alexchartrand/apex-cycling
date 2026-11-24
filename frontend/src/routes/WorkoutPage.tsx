@@ -26,7 +26,8 @@ export function WorkoutPage() {
   const workout = useWorkout(workoutId);
   // The library's own estimate has no FTP; with the athlete's, watt targets count too.
   const ftp = useEstimateFtp();
-  const withFtp = useWorkoutEstimate(ftp != null && workout.data ? workout.data.steps : null, ftp);
+  const running = workout.data?.sport === "running";
+  const withFtp = useWorkoutEstimate((ftp != null || running) && workout.data ? workout.data.steps : null, ftp, workout.data?.sport);
   const duplicate = useDuplicateWorkout();
   const remove = useDeleteWorkout();
   const [confirmDelete, setConfirmDelete] = useState(false);
@@ -73,6 +74,7 @@ export function WorkoutPage() {
               {t("duplicate")}
             </Button>
             <DownloadMenu
+              sport={data.sport}
               download={(format) => downloadWorkout(data.id, format, athleteId)}
               card={(size) => makeCard({ name: data.name, date: null, steps: data.steps, estimate }, size)}
             />

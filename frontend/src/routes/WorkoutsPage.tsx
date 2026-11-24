@@ -10,7 +10,7 @@ import { useWorkouts } from "../features/workouts/useWorkouts";
 import "../features/workouts/Workouts.css";
 
 type SourceFilter = "all" | WorkoutSource;
-type TypeFilter = "all" | "track" | "generic";
+type TypeFilter = "all" | "track" | "generic" | "running";
 type LengthFilter = "" | "short" | "medium" | "long";
 
 // Seconds; "medium" is 45–90 min.
@@ -46,7 +46,8 @@ export function WorkoutsPage() {
     q: query.trim() || undefined,
     tag: tag || undefined,
     source: source === "all" ? undefined : source,
-    track: type === "all" ? undefined : type === "track",
+    track: type === "track" ? true : type === "generic" ? false : undefined,
+    sport: type === "running" ? "running" : type === "all" ? undefined : "cycling",
     ...(length ? LENGTHS[length] : {}),
   };
   const workouts = useWorkouts(filters);
@@ -85,7 +86,7 @@ export function WorkoutsPage() {
             aria-label={t("filters.type")}
             value={type}
             onChange={(value) => setParam("type", value)}
-            options={(["all", "track", "generic"] as const).map((value) => ({ value, label: t(`filters.types.${value}`) }))}
+            options={(["all", "track", "generic", "running"] as const).map((value) => ({ value, label: t(`filters.types.${value}`) }))}
           />
           <Select aria-label={t("filters.length")} value={length} onChange={(e) => setParam("length", e.target.value)}>
             <option value="">{t("filters.lengths.any")}</option>
@@ -142,6 +143,7 @@ function WorkoutCard({ workout, onTag }: { workout: WorkoutSummary; onTag: (tag:
           {workout.source === "coach" && workout.owner_name ? t("sourceBy", { name: workout.owner_name }) : t(`sources.${workout.source}`)}
         </Badge>
         {workout.is_track && <Badge tone="highlight">{t("track")}</Badge>}
+        {workout.sport === "running" && <Badge tone="highlight">{t("sports.running")}</Badge>}
       </div>
       <h3 className="workout-card__name">
         <Link to={`/workouts/${workout.id}`}>{workout.name}</Link>

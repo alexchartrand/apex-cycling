@@ -92,6 +92,7 @@ export default {
       records: "Records",
       progress: "Forme",
       power: "Puissance",
+      running: "Course à pied",
       season: "Saison",
       plans: "Plans",
       ai: "Coach IA",

@@ -20,6 +20,44 @@ export function localIsoDate(value: Date = new Date()): string {
   return `${value.getFullYear()}-${pad(value.getMonth() + 1)}-${pad(value.getDate())}`;
 }
 
+/** 275 → "4:35" (minutes:seconds per km). */
+export function paceText(secondsPerKm: number | null | undefined): string {
+  if (secondsPerKm == null || !Number.isFinite(secondsPerKm) || secondsPerKm <= 0) return DASH;
+  const total = Math.round(secondsPerKm);
+  return `${Math.floor(total / 60)}:${String(total % 60).padStart(2, "0")}`;
+}
+
+/** m/s → seconds per km; null when not moving. */
+export function paceOfSpeed(speedMps: number | null | undefined): number | null {
+  return speedMps != null && speedMps > 0 ? 1000 / speedMps : null;
+}
+
+/**
+ * A typed pace → seconds per km: "4:35", "4'35", "4.35"… (minutes then
+ * seconds) or a bare number of seconds ("275"). Null when it isn't one.
+ */
+export function parsePace(text: string): number | null {
+  const value = text.trim().replace(/\/km$/i, "").trim();
+  const split = /^(\d{1,2})\s*[:'.,h]\s*(\d{1,2})$/.exec(value);
+  if (split) {
+    const seconds = Number(split[2]);
+    if (seconds >= 60) return null;
+    return Number(split[1]) * 60 + seconds;
+  }
+  if (/^\d{2,3}$/.test(value)) return Number(value);
+  return null;
+}
+
+/** Seconds → "41:40" or "1:32:05" (race times). */
+export function raceTime(totalSeconds: number | null | undefined): string {
+  if (totalSeconds == null || !Number.isFinite(totalSeconds)) return DASH;
+  const s = Math.round(totalSeconds);
+  const h = Math.floor(s / 3600);
+  const m = Math.floor((s % 3600) / 60);
+  const sec = String(s % 60).padStart(2, "0");
+  return h > 0 ? `${h}:${String(m).padStart(2, "0")}:${sec}` : `${m}:${sec}`;
+}
+
 export type DateStyle = "short" | "medium" | "long" | "weekday" | "dayMonth";
 
 const DATE_OPTIONS: Record<DateStyle, Intl.DateTimeFormatOptions> = {
@@ -84,6 +122,12 @@ export function createFormatters(language: Language) {
     speedKmh(distanceM: number, ms: number | null | undefined): string {
       if (ms == null || ms <= 0) return DASH;
       return numberFormat(1, 1).format((distanceM / (ms / 1000)) * 3.6);
+    },
+
+    /** m/s → "4:35 /km". */
+    pace(speedMps: number | null | undefined): string {
+      const pace = paceOfSpeed(speedMps);
+      return pace == null ? DASH : `${paceText(pace)} /km`;
     },
 
     /** Meters → "250 m" under 1 km, "35.5 km" above. */

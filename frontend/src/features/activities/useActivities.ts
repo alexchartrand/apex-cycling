@@ -113,7 +113,7 @@ export function usePowerProfile(athleteId: string, days: number) {
 function useInvalidateActivities() {
   const queryClient = useQueryClient();
   return () => {
-    for (const key of ["activities", "activity", "activity-analysis", "activity-streams", "training-load", "power-curve", "power-profile", "session-detail", "session-efforts"]) {
+    for (const key of ["activities", "activity", "activity-analysis", "activity-streams", "training-load", "power-curve", "power-profile", "pace-curve", "running-profile", "session-detail", "session-efforts"]) {
       queryClient.invalidateQueries({ queryKey: [key] });
     }
   };

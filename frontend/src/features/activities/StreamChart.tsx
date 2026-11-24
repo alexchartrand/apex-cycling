@@ -3,6 +3,7 @@ import { Area, AreaChart, Brush, CartesianGrid, Line, LineChart, ReferenceArea, 
 import { useTranslation } from "react-i18next";
 import { axisProps, ChartFrame, ChartTooltip, cursorProps, gridProps } from "../../components/charts";
 import { Card, Checkbox, SegmentedControl } from "../../components/ui";
+import { paceText } from "../../i18n/format";
 import { useFormat } from "../../i18n/useFormat";
 import { typeFeatures } from "./activityTypes";
 import type { Gearing, SessionOverlay } from "./sessionOverlay";
@@ -26,10 +27,26 @@ const CHANNEL_STYLE: Record<Channel, { color: string; height: number }> = {
   heartRate: { color: "var(--chart-4)", height: 120 },
   cadence: { color: "var(--chart-3)", height: 120 },
   speed: { color: "var(--chart-2)", height: 120 },
+  pace: { color: "var(--chart-2)", height: 160 },
   altitude: { color: "var(--chart-5)", height: 100 },
+  strideLength: { color: "var(--chart-6)", height: 90 },
+  verticalOscillation: { color: "var(--chart-6)", height: 90 },
+  groundContact: { color: "var(--chart-6)", height: 90 },
+  verticalRatio: { color: "var(--chart-6)", height: 90 },
 };
 
-const DECIMALS: Record<Channel, number> = { power: 0, heartRate: 0, cadence: 0, speed: 1, altitude: 0 };
+const DECIMALS: Record<Channel, number> = {
+  power: 0,
+  heartRate: 0,
+  cadence: 0,
+  speed: 1,
+  pace: 0,
+  altitude: 0,
+  strideLength: 2,
+  verticalOscillation: 1,
+  groundContact: 0,
+  verticalRatio: 1,
+};
 
 const SQORZ_SPEED_COLOR = "var(--color-text)";
 
@@ -109,14 +126,21 @@ export function StreamChart({
   const labels: Record<Channel, string> = {
     power: t("activity.chart.power"),
     heartRate: t("activity.chart.heartRate"),
-    cadence: t("activity.chart.cadence"),
+    cadence: features.running ? t("activity.chart.runCadence") : t("activity.chart.cadence"),
     speed: t("activity.chart.speed"),
+    pace: t("activity.chart.pace"),
     altitude: t("activity.chart.altitude"),
+    strideLength: t("activity.chart.strideLength"),
+    verticalOscillation: t("activity.chart.verticalOscillation"),
+    groundContact: t("activity.chart.groundContact"),
+    verticalRatio: t("activity.chart.verticalRatio"),
   };
+  const formatValue = (channel: Channel, value: number) =>
+    channel === "pace" ? paceText(value) : fmt.number(value, DECIMALS[channel]);
 
   if (channels.length === 0 || rows.length < 2) {
     return (
-      <Card title={t("activity.chart.title")}>
+      <Card title={features.running ? t("activity.chart.runTitle") : t("activity.chart.title")}>
         <p className="ui-card__hint">{t("activity.chart.noStreams")}</p>
       </Card>
     );
@@ -124,7 +148,7 @@ export function StreamChart({
 
   return (
     <Card
-      title={t("activity.chart.title")}
+      title={features.running ? t("activity.chart.runTitle") : t("activity.chart.title")}
       actions={
         distanceOk ? (
           <SegmentedControl
@@ -165,7 +189,7 @@ export function StreamChart({
                     {average != null && (
                       <span className="stream-chart__average">
                         {zoomed ? `${t("activity.chart.selection")} ` : "⌀ "}
-                        {fmt.number(average, DECIMALS[channel])}
+                        {formatValue(channel, average)}
                       </span>
                     )}
                   </span>
@@ -201,13 +225,19 @@ export function StreamChart({
               <Chart data={visible} syncId="activity-streams" margin={{ top: 4, right: 12, bottom: 0, left: 0 }}>
                 <CartesianGrid {...gridProps} />
                 <XAxis {...axisProps} dataKey="x" type="number" domain={[from, to]} tickFormatter={formatX} hide={channel !== shown[shown.length - 1]} allowDataOverflow />
-                <YAxis {...axisProps} width={44} tickFormatter={(v: number) => fmt.number(v, DECIMALS[channel])} />
+                <YAxis
+                  {...axisProps}
+                  width={44}
+                  reversed={channel === "pace"}
+                  domain={channel === "pace" ? ["dataMin", "dataMax"] : undefined}
+                  tickFormatter={(v: number) => formatValue(channel, v)}
+                />
                 <Tooltip
                   cursor={cursorProps}
                   content={
                     <ChartTooltip
                       formatLabel={(label) => formatLabel(Number(label))}
-                      formatValue={(value) => fmt.number(value, DECIMALS[channel])}
+                      formatValue={(value) => formatValue(channel, Number(value))}
                     />
                   }
                 />

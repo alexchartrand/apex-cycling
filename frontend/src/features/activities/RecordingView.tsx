@@ -16,6 +16,7 @@ import { TypeBadge } from "./TypeBadge";
 import type { Activity, ActivityType } from "./types";
 import { useActivityAnalysis, useActivityGear, useActivityStreams } from "./useActivities";
 import { ZoneBars } from "./ZoneBars";
+import { BestEffortsCard } from "../running/BestEffortsCard";
 import "./Activities.css";
 
 /**
@@ -60,6 +61,9 @@ export function RecordingView({
       </div>
       <ActivityStats activity={activity} analysis={power} />
       {features.power && activity.has_power && power && power.ftp_w == null && <p className="ui-card__hint">{t("activity.hints.noFtp")}</p>}
+      {features.running && power && power.threshold_pace_s_per_km == null && power.lthr == null && (
+        <p className="ui-card__hint">{t("activity.hints.noThreshold")}</p>
+      )}
 
       {ownGear && bikes.data && (canEdit || activity.gear_setup_id) && (
         <RideGear
@@ -85,8 +89,9 @@ export function RecordingView({
               </Card>
             )
           )}
+          {features.running && power.pace_zones && <ZoneBars kind="pace" zones={power.pace_zones} unit="/km" />}
           {power.hr_zones ? (
-            <ZoneBars kind="hr" zones={power.hr_zones} unit="bpm" />
+            <ZoneBars kind="hr" zones={power.hr_zones} unit="bpm" hrBasis={power.hr_zone_basis} />
           ) : (
             activity.has_heart_rate && (
               <Card title={t("activity.zones.hr")}>
@@ -96,6 +101,8 @@ export function RecordingView({
           )}
         </div>
       )}
+
+      {features.running && power?.best_efforts && power.best_efforts.length > 0 && <BestEffortsCard efforts={power.best_efforts} />}
 
       {curveRows.length > 0 && (
         <Card title={t("activity.curve.title")}>

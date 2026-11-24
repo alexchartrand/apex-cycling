@@ -15,6 +15,7 @@ import { GoalsCard } from "../features/goals/GoalsCard";
 import { NextRaceCard } from "../features/season/NextRaceCard";
 import { useTransponderAssignments } from "../features/connections/useConnections";
 import { cardShown } from "../features/sports/registry";
+import { RunWeekCard } from "../features/running/RunWeekCard";
 import { useMySports } from "../features/sports/useMySports";
 import { TrackHome } from "../features/training/TrackHome";
 import { useSessionsRange } from "../features/training/useTraining";
@@ -79,6 +80,7 @@ export function HomePage() {
             <PlannedSessionsCard athleteId={athleteId} limit={5} />
             <FitnessCard athleteId={athleteId} hideWhenEmpty compact />
             <LatestActivityCard athleteId={athleteId} />
+            {cardShown("run", sports) && <RunWeekCard athleteId={athleteId} />}
           </div>
           <aside className="home__ahead">
             <AiCoachCard athleteId={athleteId} />

@@ -2,7 +2,34 @@ import { developmentAt, type Gearing, type LapSpeed, type SessionOverlay } from 
 import type { ActivityStreams } from "./types";
 
 export type XAxisMode = "time" | "distance";
-export type Channel = "power" | "heartRate" | "cadence" | "speed" | "altitude";
+export type Channel =
+  | "power"
+  | "heartRate"
+  | "cadence"
+  | "speed"
+  | "pace"
+  | "altitude"
+  | "strideLength"
+  | "verticalOscillation"
+  | "groundContact"
+  | "verticalRatio";
+
+/** Every channel in the order they are offered. */
+export const CHANNEL_ORDER: readonly Channel[] = [
+  "power",
+  "heartRate",
+  "pace",
+  "cadence",
+  "speed",
+  "altitude",
+  "strideLength",
+  "verticalOscillation",
+  "groundContact",
+  "verticalRatio",
+];
+
+/** A pace slower than this (s/km) is walking or standing, not running: left out of the pace chart. */
+export const SLOWEST_CHARTED_PACE_S = 15 * 60;
 
 export interface StreamRow {
   /** Seconds, or kilometres when the x axis is distance. */
@@ -12,7 +39,13 @@ export interface StreamRow {
   cadence: number | null;
   /** km/h */
   speed: number | null;
+  /** Seconds per km (running). */
+  pace: number | null;
   altitude: number | null;
+  strideLength: number | null;
+  verticalOscillation: number | null;
+  groundContact: number | null;
+  verticalRatio: number | null;
   /** km/h sqorz measured over the lap this sample falls in (session page only). */
   sqorzSpeed?: number | null;
   /** rpm the gear ridden implies at the recorded speed (session page only; a fixed gear never coasts). */
@@ -21,12 +54,19 @@ export interface StreamRow {
 
 /** Channels the recording carries, in the order they are offered; `allowed` keeps only those its type charts. */
 export function availableChannels(streams: ActivityStreams, allowed?: readonly Channel[]): Channel[] {
-  const channels: Channel[] = [];
-  if (streams.power_w) channels.push("power");
-  if (streams.heart_rate) channels.push("heartRate");
-  if (streams.cadence) channels.push("cadence");
-  if (streams.speed_mps) channels.push("speed");
-  if (streams.altitude_m) channels.push("altitude");
+  const present: Record<Channel, unknown> = {
+    power: streams.power_w,
+    heartRate: streams.heart_rate,
+    pace: streams.speed_mps,
+    cadence: streams.cadence,
+    speed: streams.speed_mps,
+    altitude: streams.altitude_m,
+    strideLength: streams.stride_length_m,
+    verticalOscillation: streams.vertical_oscillation_mm,
+    groundContact: streams.ground_contact_ms,
+    verticalRatio: streams.vertical_ratio_pct,
+  };
+  const channels = CHANNEL_ORDER.filter((channel) => present[channel]);
   return allowed ? channels.filter((channel) => allowed.includes(channel)) : channels;
 }
 
@@ -43,13 +83,19 @@ export function toRows(streams: ActivityStreams, mode: XAxisMode): StreamRow[] {
     const rawX = useDistance ? streams.distance_m?.[i] : streams.time_s[i];
     if (rawX == null) continue;
     const speed = streams.speed_mps?.[i];
+    const pace = speed != null && speed > 0 ? 1000 / speed : null;
     rows.push({
       x: useDistance ? rawX / 1000 : rawX,
       power: streams.power_w?.[i] ?? null,
       heartRate: streams.heart_rate?.[i] ?? null,
       cadence: streams.cadence?.[i] ?? null,
       speed: speed == null ? null : speed * 3.6,
+      pace: pace != null && pace <= SLOWEST_CHARTED_PACE_S ? pace : null,
       altitude: streams.altitude_m?.[i] ?? null,
+      strideLength: streams.stride_length_m?.[i] ?? null,
+      verticalOscillation: streams.vertical_oscillation_mm?.[i] ?? null,
+      groundContact: streams.ground_contact_ms?.[i] ?? null,
+      verticalRatio: streams.vertical_ratio_pct?.[i] ?? null,
     });
   }
   return rows;
@@ -84,8 +130,7 @@ export function withEstimatedCadence(rows: StreamRow[], gearing: Gearing): Strea
  * one estimated from the gear (no cadence sensor).
  */
 export function withOverlayChannels(channels: Channel[], extra: Channel[]): Channel[] {
-  const order: Channel[] = ["power", "heartRate", "cadence", "speed", "altitude"];
-  return order.filter((channel) => channels.includes(channel) || extra.includes(channel));
+  return CHANNEL_ORDER.filter((channel) => channels.includes(channel) || extra.includes(channel));
 }
 
 /**
@@ -104,8 +149,16 @@ export function spanIndexes(rows: StreamRow[], overlay: Pick<SessionOverlay, "ba
   return first === 0 && last === rows.length - 1 ? null : [first, last];
 }
 
-/** Mean of a channel over the rows inside [from, to] (x units); null with no readings. */
+/**
+ * Mean of a channel over the rows inside [from, to] (x units); null with no
+ * readings. Pace is the pace of the mean speed (the mean of paces would
+ * overweight the slow parts).
+ */
 export function windowAverage(rows: StreamRow[], channel: Channel | "sqorzSpeed" | "estCadence", from: number, to: number): number | null {
+  if (channel === "pace") {
+    const kmh = windowAverage(rows, "speed", from, to);
+    return kmh != null && kmh > 0 ? 3600 / kmh : null;
+  }
   const values = rows.filter((r) => r.x >= from && r.x <= to).map((r) => r[channel]).filter((v): v is number => v != null);
   return values.length === 0 ? null : values.reduce((a, b) => a + b, 0) / values.length;
 }

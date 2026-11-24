@@ -77,6 +77,9 @@ describe("hub pages", () => {
     const road = { aiCoach: false, sports: new Set<Sport>(["cycling"]) };
     expect(shownItems(HUBS.progress, road).map((i) => i.key)).toEqual(["progress", "power", "aero"]);
     expect(shownItems(HUBS.gear, road).map((i) => i.key)).toEqual(["equipment"]);
+    const runner = { aiCoach: false, sports: new Set<Sport>(["running"]) };
+    expect(shownItems(HUBS.progress, runner).map((i) => i.key)).toEqual(["progress", "running"]);
+    expect(shownItems(HUBS.gear, runner)).toEqual([]);
   });
 
   it("puts every page in exactly one hub", () => {

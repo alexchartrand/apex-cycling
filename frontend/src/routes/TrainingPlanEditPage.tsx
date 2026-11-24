@@ -1,4 +1,6 @@
 import { useEffect, useState, type FormEvent } from "react";
+import { useEventTitle } from "../features/goals/useEventTitle";
+import { isRunningEvent } from "../features/running/distances";
 import { Plus, Sparkles, Trash2, Wand2 } from "lucide-react";
 import { useTranslation } from "react-i18next";
 import { useNavigate, useParams, useSearchParams } from "react-router-dom";
@@ -9,8 +11,6 @@ import { useFormat } from "../i18n/useFormat";
 import { useAthletePath } from "../features/athletes/athleteScope";
 import { useActiveAthlete } from "../features/athletes/useActiveAthlete";
 import { useGoals } from "../features/goals/useGoals";
-import { formatRecordTime } from "../features/records/timeInput";
-import type { StandardEventKey } from "../features/records/types";
 import { useCompetitions } from "../features/season/useSeason";
 import {
   addedPhase,
@@ -36,7 +36,6 @@ import "../features/trainingPlans/TrainingPlans.css";
 export function TrainingPlanEditPage() {
   const { t } = useTranslation(["trainingPlans", "common"]);
   const { t: ta } = useTranslation("activities");
-  const { t: tr } = useTranslation("records");
   const { t: ti } = useTranslation("aicoach");
   const { planId } = useParams();
   const [params] = useSearchParams();
@@ -54,6 +53,7 @@ export function TrainingPlanEditPage() {
   const suggest = useSuggestPhases(athleteId);
   const [draft, setDraft] = useState<PlanDraft | null>(planId ? null : emptyDraft(localIsoDate()));
   const [showErrors, setShowErrors] = useState(false);
+  const eventTitle = useEventTitle();
 
   useEffect(() => {
     if (planId && existing.data && draft === null) setDraft(draftFrom(existing.data));
@@ -65,7 +65,10 @@ export function TrainingPlanEditPage() {
   const setPhase = (index: number, changes: Partial<PhaseDraft>) =>
     set("phases", draft.phases.map((phase, i) => (i === index ? { ...phase, ...changes } : phase)));
   const raceList = (races.data ?? []).filter((race) => race.days_until >= 0 || race.id === draft.raceId);
-  const goalList = (goals.data ?? []).filter((goal) => goal.target_date >= draft.start || goal.id === draft.goalId);
+  // A plan's time goal is of its sport: a run for a running plan, a track event for a track plan.
+  const goalList = (goals.data ?? []).filter(
+    (goal) => (goal.target_date >= draft.start || goal.id === draft.goalId) && isRunningEvent(goal.event_key) === (draft.sport === "running"),
+  );
   const back = planId ? path(`/plans/${planId}`) : aiFrom === "chat" ? "/ai-coach?tab=chat" : path("/plans");
 
   function suggestedPhases(of: PlanDraft) {
@@ -182,13 +185,13 @@ export function TrainingPlanEditPage() {
                 </option>
               ))}
             </Select>
-            {draft.sport === "track_cycling" && (
+            {(draft.sport === "track_cycling" || draft.sport === "running") && (
               <Select label={t("builder.timeGoal")} value={draft.goalId} hint={t("builder.timeGoalHint")} onChange={(e) => set("goalId", e.target.value)}>
                 <option value="">{t("builder.noTimeGoal")}</option>
                 {goalList.map((goal) => (
                   <option key={goal.id} value={goal.id}>
-                    {tr(`events.${goal.event_key as StandardEventKey}`)} {tr(`startTypes.${goal.start_type}`)} ·{" "}
-                    {formatRecordTime(goal.target_time_ms, fmt)} · {fmt.date(goal.target_date, "dayMonth")}
+                    {eventTitle.title(goal.event_key, goal.start_type)} · {eventTitle.time(goal.event_key, goal.target_time_ms)} ·{" "}
+                    {fmt.date(goal.target_date, "dayMonth")}
                   </option>
                 ))}
               </Select>

@@ -24,7 +24,7 @@ export default {
   languages: { fr: "Français", en: "English" },
   theme: "Theme",
   themes: { system: "System", light: "Paper", dark: "Night" },
-  units: { s: "s", kmh: "km/h", km: "km", m: "m", cm: "cm", w: "W", kg: "kg", wkg: "W/kg", bpm: "bpm", rpm: "rpm", h: "h" },
+  units: { s: "s", kmh: "km/h", km: "km", m: "m", cm: "cm", w: "W", kg: "kg", wkg: "W/kg", bpm: "bpm", rpm: "rpm", h: "h", spm: "spm", perKm: "/km", mm: "mm", ms: "ms", pct: "%" },
   ageCategories: {
     U11: "U11",
     U13: "U13",

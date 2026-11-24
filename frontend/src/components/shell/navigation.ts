@@ -6,6 +6,7 @@ import {
   CloudDownload,
   Dumbbell,
   Flag,
+  Footprints,
   Gauge,
   Home,
   LineChart,
@@ -28,6 +29,7 @@ export type NavKey =
   | "records"
   | "progress"
   | "power"
+  | "running"
   | "season"
   | "workouts"
   | "plans"
@@ -66,6 +68,7 @@ export const NAV_ITEMS: Record<NavKey, NavItem> = {
   progress: { key: "progress", to: "/progress", icon: LineChart },
   records: { key: "records", to: "/records", icon: Trophy },
   power: { key: "power", to: "/power", icon: Gauge },
+  running: { key: "running", to: "/running", icon: Footprints },
   aero: { key: "aero", to: "/aero", icon: Zap },
   equipment: { key: "equipment", to: "/equipment", icon: Bike },
   tools: { key: "tools", to: "/tools", icon: Wrench },
@@ -98,7 +101,7 @@ export const HUBS: Record<HubKey, NavHub> = {
   progress: {
     key: "progress",
     icon: BarChart3,
-    items: [NAV_ITEMS.progress, NAV_ITEMS.records, NAV_ITEMS.power, NAV_ITEMS.aero],
+    items: [NAV_ITEMS.progress, NAV_ITEMS.records, NAV_ITEMS.power, NAV_ITEMS.running, NAV_ITEMS.aero],
   },
   gear: { key: "gear", icon: Bike, items: [NAV_ITEMS.equipment, NAV_ITEMS.tools] },
   club: single("club"),

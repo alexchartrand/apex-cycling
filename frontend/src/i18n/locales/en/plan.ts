@@ -44,6 +44,8 @@ export default {
     noRecording: "No recording to read the power steps from: link the ride's recording, or link one to the session.",
     readFrom: "Read from",
     powerSummary: "{{hits}} of {{measured}} power targets held",
+    paceSummary: "{{hits}} of {{measured}} pace targets held",
+    heartRate: "Heart rate: {{status}}",
     stepStatus: { hit: "On target", under: "Under", over: "Over", not_ridden: "Not ridden", unmeasured: "Not measured" },
     cadence: "Cadence: {{status}}",
   },

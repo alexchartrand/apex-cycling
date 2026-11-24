@@ -15,7 +15,7 @@ import {
   useToast,
   type DataTableColumn,
 } from "../../components/ui";
-import { localIsoDate, parseLocalDate } from "../../i18n/format";
+import { localIsoDate, paceText, parseLocalDate, parsePace } from "../../i18n/format";
 import { useFormat } from "../../i18n/useFormat";
 import { METRIC_FIELDS, type AthleteMetric, type AthleteMetricPayload, type MetricField } from "../athletes/types";
 import { useCurrentMetrics, useDeleteMetric, useMetricsHistory, useRecordMetrics } from "../athletes/useAthlete";
@@ -25,6 +25,8 @@ const LABEL_KEYS = {
   ftp_w: "physiology.ftp",
   max_hr: "physiology.maxHr",
   resting_hr: "physiology.restingHr",
+  threshold_pace_s_per_km: "physiology.thresholdPace",
+  lthr: "physiology.lthr",
 } as const satisfies Record<MetricField, string>;
 
 const UNIT_KEYS = {
@@ -32,6 +34,8 @@ const UNIT_KEYS = {
   ftp_w: "units.w",
   max_hr: "units.bpm",
   resting_hr: "units.bpm",
+  threshold_pace_s_per_km: "units.perKm",
+  lthr: "units.bpm",
 } as const satisfies Record<MetricField, string>;
 
 // Input bounds mirror the backend's AthleteMetricWrite validation.
@@ -40,9 +44,21 @@ const INPUT_BOUNDS: Record<MetricField, { min: number; max: number; step: number
   ftp_w: { min: 1, max: 2499, step: 1 },
   max_hr: { min: 80, max: 250, step: 1 },
   resting_hr: { min: 20, max: 150, step: 1 },
+  threshold_pace_s_per_km: { min: 120, max: 900, step: 1 },
+  lthr: { min: 80, max: 230, step: 1 },
 };
 
-const EMPTY_FORM: Record<MetricField, string> = { weight_kg: "", ftp_w: "", max_hr: "", resting_hr: "" };
+/** Typed as min:s per km, stored as seconds. */
+const PACE_FIELD = "threshold_pace_s_per_km";
+
+const EMPTY_FORM: Record<MetricField, string> = {
+  weight_kg: "",
+  ftp_w: "",
+  max_hr: "",
+  resting_hr: "",
+  threshold_pace_s_per_km: "",
+  lthr: "",
+};
 
 export function PhysiologySettings({ athleteId }: { athleteId: string }) {
   const { t } = useTranslation("settings");
@@ -58,13 +74,16 @@ export function PhysiologySettings({ athleteId }: { athleteId: string }) {
   const [values, setValues] = useState(EMPTY_FORM);
   const [pendingDelete, setPendingDelete] = useState<AthleteMetric | null>(null);
   const hasValue = METRIC_FIELDS.some((field) => values[field] !== "");
+  const pace = values[PACE_FIELD] === "" ? null : parsePace(values[PACE_FIELD]);
+  const { min: paceMin, max: paceMax } = INPUT_BOUNDS[PACE_FIELD];
+  const paceInvalid = values[PACE_FIELD] !== "" && (pace == null || pace < paceMin || pace > paceMax);
 
   async function handleSubmit(e: FormEvent) {
     e.preventDefault();
-    if (!hasValue) return;
+    if (!hasValue || paceInvalid) return;
     const payload: AthleteMetricPayload = { effective_date: date };
     for (const field of METRIC_FIELDS) {
-      if (values[field] !== "") payload[field] = Number(values[field]);
+      if (values[field] !== "") payload[field] = field === PACE_FIELD ? (pace as number) : Number(values[field]);
     }
     try {
       await record.mutateAsync(payload);
@@ -88,7 +107,7 @@ export function PhysiologySettings({ athleteId }: { athleteId: string }) {
   const ftp = current.data?.ftp_w;
 
   const formatValue = (field: MetricField, value: number | null | undefined) =>
-    field === "weight_kg" ? fmt.number(value, 1, 1) : fmt.number(value, 0);
+    field === "weight_kg" ? fmt.number(value, 1, 1) : field === PACE_FIELD ? paceText(value) : fmt.number(value, 0);
 
   const columns: DataTableColumn<AthleteMetric>[] = [
     {
@@ -170,22 +189,36 @@ export function PhysiologySettings({ athleteId }: { athleteId: string }) {
               onChange={(e) => setDate(e.target.value)}
               required
             />
-            {METRIC_FIELDS.map((field) => (
-              <Input
-                key={field}
-                label={t(LABEL_KEYS[field])}
-                type="number"
-                inputMode={field === "weight_kg" ? "decimal" : "numeric"}
-                {...INPUT_BOUNDS[field]}
-                suffix={tc(UNIT_KEYS[field])}
-                value={values[field]}
-                onChange={(e) => setValues((prev) => ({ ...prev, [field]: e.target.value }))}
-              />
-            ))}
+            {METRIC_FIELDS.map((field) =>
+              field === PACE_FIELD ? (
+                <Input
+                  key={field}
+                  label={t(LABEL_KEYS[field])}
+                  inputMode="text"
+                  placeholder="4:30"
+                  hint={t("physiology.thresholdPaceHint")}
+                  error={paceInvalid ? t("physiology.paceInvalid") : undefined}
+                  suffix={tc(UNIT_KEYS[field])}
+                  value={values[field]}
+                  onChange={(e) => setValues((prev) => ({ ...prev, [field]: e.target.value }))}
+                />
+              ) : (
+                <Input
+                  key={field}
+                  label={t(LABEL_KEYS[field])}
+                  type="number"
+                  inputMode={field === "weight_kg" ? "decimal" : "numeric"}
+                  {...INPUT_BOUNDS[field]}
+                  suffix={tc(UNIT_KEYS[field])}
+                  value={values[field]}
+                  onChange={(e) => setValues((prev) => ({ ...prev, [field]: e.target.value }))}
+                />
+              ),
+            )}
           </div>
           {record.error && <p role="alert" className="settings-form__error">{errorMessage(record.error)}</p>}
           <div className="settings-form__actions">
-            <Button type="submit" loading={record.isPending} disabled={!hasValue || !date}>
+            <Button type="submit" loading={record.isPending} disabled={!hasValue || !date || paceInvalid}>
               {t("physiology.add.submit")}
             </Button>
           </div>

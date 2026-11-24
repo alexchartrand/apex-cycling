@@ -67,11 +67,19 @@ export function useCurrentMetrics(athleteId: string) {
   });
 }
 
+/** A new FTP, threshold pace or LTHR re-scores activities (TSS), zones and estimates. */
+function invalidateMetricDependents(queryClient: ReturnType<typeof useQueryClient>, athleteId: string) {
+  queryClient.invalidateQueries({ queryKey: metricsKey(athleteId) });
+  for (const key of ["activities", "activity", "activity-analysis", "training-load", "running-profile", "planned-sessions"]) {
+    queryClient.invalidateQueries({ queryKey: [key] });
+  }
+}
+
 export function useRecordMetrics(athleteId: string) {
   const queryClient = useQueryClient();
   return useMutation({
     mutationFn: (payload: AthleteMetricPayload) => recordMetrics(athleteId, payload),
-    onSuccess: () => queryClient.invalidateQueries({ queryKey: metricsKey(athleteId) }),
+    onSuccess: () => invalidateMetricDependents(queryClient, athleteId),
   });
 }
 
@@ -79,6 +87,6 @@ export function useDeleteMetric(athleteId: string) {
   const queryClient = useQueryClient();
   return useMutation({
     mutationFn: (metricId: string) => deleteMetric(athleteId, metricId),
-    onSuccess: () => queryClient.invalidateQueries({ queryKey: metricsKey(athleteId) }),
+    onSuccess: () => invalidateMetricDependents(queryClient, athleteId),
   });
 }

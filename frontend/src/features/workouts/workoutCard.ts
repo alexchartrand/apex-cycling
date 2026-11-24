@@ -1,4 +1,5 @@
 import type { Formatters } from "../../i18n/format";
+import { heartRateTargetText, paceTargetText, type RunTargetUnits } from "./runTargets";
 import { formatRecordTime } from "../records/timeInput";
 import { EVENT_DISTANCE_M, EVENT_START_TYPES, type StandardEventKey } from "../records/types";
 import { CARD_PALETTE } from "../share/shareCard";
@@ -102,7 +103,7 @@ export interface WorkoutCardTexts {
   tss: (value: string) => string;
   ftp: (watts: string) => string;
   noFtp: string;
-  units: { ftpPct: string; w: string; rpm: string };
+  units: { ftpPct: string; w: string; rpm: string } & RunTargetUnits;
 }
 
 export interface WorkoutCardInput {
@@ -112,6 +113,8 @@ export interface WorkoutCardInput {
   steps: WorkoutItem[];
   estimate: WorkoutEstimate | null;
   ftpW: number | null;
+  /** The runner's threshold pace (s/km), for % pace targets; null = unknown. */
+  thresholdPaceS?: number | null;
   /** Best time per `bestKey(event, start)`, from the records board. */
   bests: Record<string, number>;
   /** `gearKey` → the athlete's own name for that gear. */
@@ -167,6 +170,8 @@ function stepRow(step: WorkoutStep, depth: number, input: WorkoutCardInput, text
     : null;
   const detail = [
     step.label && event ? event : null,
+    paceTargetText(step, input.thresholdPaceS ?? null, texts.units),
+    heartRateTargetText(step, texts.units),
     powerText(step, input.ftpW, texts, fmt),
     cadence,
     step.target_time_ms != null ? formatRecordTime(step.target_time_ms, fmt) : best != null ? texts.best(formatRecordTime(best, fmt)) : null,

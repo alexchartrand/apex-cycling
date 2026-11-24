@@ -9,6 +9,7 @@ export default {
     plans: "Plans",
     aiCoach: "AI coach",
     power: "Power",
+    running: "Running",
     tools: "Tools",
     aero: "Aero lab",
     equipment: "Equipment",

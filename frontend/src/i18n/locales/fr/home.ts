@@ -45,6 +45,16 @@ export default {
         hint: "Vos tours sont importés après chaque séance.",
         action: "Connecter",
       },
+      recordings: {
+        title: "Importez votre entraînement",
+        hint: "Téléversez les fichiers de votre montre ou de votre compteur, ou connectez Intervals.icu ou Strava.",
+        action: "Importer",
+      },
+      runPhysiology: {
+        title: "Ajoutez votre allure au seuil",
+        hint: "Les zones d'allure, la charge d'entraînement et les cibles des séances s'y mesurent.",
+        action: "Ajouter",
+      },
       physiology: {
         title: "Ajoutez votre poids et votre FTP",
         hint: "Le poids donne les W/kg et le labo aéro ; la FTP ne sert que si vous vous entraînez avec la puissance.",

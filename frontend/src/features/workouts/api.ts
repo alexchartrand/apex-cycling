@@ -1,6 +1,13 @@
 import { apiFetch } from "../../api/client";
 import { downloadFile } from "../../api/download";
-import type { ExportFormat, Workout, WorkoutEstimate, WorkoutFilters, WorkoutItem, WorkoutSummary, WorkoutWrite } from "./types";
+import type { ExportFormat, Workout, WorkoutEstimate, WorkoutFilters, WorkoutItem, WorkoutSport, WorkoutSummary, WorkoutWrite } from "./types";
+
+/** A runner's numbers the estimate of a run uses (null = unknown). */
+export interface RunThresholds {
+  threshold_pace_s_per_km: number | null;
+  lthr: number | null;
+  max_hr: number | null;
+}
 
 export function listWorkouts(filters: WorkoutFilters): Promise<WorkoutSummary[]> {
   const params = new URLSearchParams();
@@ -32,8 +39,16 @@ export function duplicateWorkout(workoutId: string): Promise<Workout> {
 }
 
 /** Duration, TSS and profile of steps being edited; stores nothing. */
-export function estimateWorkout(steps: WorkoutItem[], ftpW: number | null): Promise<WorkoutEstimate> {
-  return apiFetch<WorkoutEstimate>("/workouts/estimate", { method: "POST", body: JSON.stringify({ steps, ftp_w: ftpW }) });
+export function estimateWorkout(
+  steps: WorkoutItem[],
+  ftpW: number | null,
+  sport: WorkoutSport = "cycling",
+  run?: RunThresholds,
+): Promise<WorkoutEstimate> {
+  return apiFetch<WorkoutEstimate>("/workouts/estimate", {
+    method: "POST",
+    body: JSON.stringify({ steps, ftp_w: ftpW, sport, ...(sport === "running" ? run : {}) }),
+  });
 }
 
 /** The workout as a file, with the FTP and bests of `athleteId` as of today. */

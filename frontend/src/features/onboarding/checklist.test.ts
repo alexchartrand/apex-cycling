@@ -55,4 +55,14 @@ describe("lapTotals", () => {
     expect(lapTotals([{ lap_count: 12 }, { lap_count: 30 }])).toEqual({ laps: 42, sessions: 2 });
     expect(lapTotals([])).toEqual({ laps: 0, sessions: 0 });
   });
+
+  it("asks a runner without a track for recordings and a threshold pace", () => {
+    const list = buildChecklist({ transponders: 0, weightKg: 60, clubs: 0, activeCoaches: 0, track: false, running: true, activities: 1, thresholdPaceS: null });
+    expect(list.steps.map((s) => [s.key, s.done])).toEqual([
+      ["recordings", true],
+      ["runPhysiology", false],
+      ["club", false],
+      ["coach", false],
+    ]);
+  });
 });

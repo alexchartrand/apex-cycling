@@ -30,6 +30,10 @@ export interface CoachProfile {
   gym_details?: string | null;
   indoor_trainer?: boolean | null;
   power_meter?: boolean | null;
+  running_km_per_week?: number | null;
+  longest_run_km?: number | null;
+  treadmill?: boolean | null;
+  heart_rate_monitor?: boolean | null;
   other?: string | null;
 }
 

@@ -15,6 +15,7 @@ import enInsights from "./en/insights";
 import enNotifications from "./en/notifications";
 import enPlan from "./en/plan";
 import enRecords from "./en/records";
+import enRunning from "./en/running";
 import enShare from "./en/share";
 import enSeason from "./en/season";
 import enSettings from "./en/settings";
@@ -40,6 +41,7 @@ import frInsights from "./fr/insights";
 import frNotifications from "./fr/notifications";
 import frPlan from "./fr/plan";
 import frRecords from "./fr/records";
+import frRunning from "./fr/running";
 import frShare from "./fr/share";
 import frSeason from "./fr/season";
 import frSettings from "./fr/settings";
@@ -76,6 +78,7 @@ export const resources = {
     workouts: enWorkouts,
     aicoach: enAicoach,
     trainingPlans: enTrainingPlans,
+    running: enRunning,
   },
   fr: {
     common: frCommon,
@@ -103,6 +106,7 @@ export const resources = {
     workouts: frWorkouts,
     aicoach: frAicoach,
     trainingPlans: frTrainingPlans,
+    running: frRunning,
   },
 } as const;
 

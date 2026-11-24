@@ -132,7 +132,7 @@ export function draftPayload(draft: PlanDraft): TrainingPlanWrite | null {
     goal_text: draft.goalText.trim() || null,
     goal_date: draft.goalDate || null,
     // A time goal is a track event: a road plan never carries one.
-    goal_id: draft.sport === "track_cycling" ? draft.goalId || null : null,
+    goal_id: draft.sport === "track_cycling" || draft.sport === "running" ? draft.goalId || null : null,
     competition_id: draft.raceId || null,
     hours_per_week: hours != null && Number.isFinite(hours) ? hours : null,
     phases: [...draftPhases(draft)]

@@ -31,7 +31,7 @@ const texts: WorkoutCardTexts = {
   tss: (value) => `${value} TSS`,
   ftp: (watts) => `Watts at FTP ${watts} W`,
   noFtp: "Power in % FTP",
-  units: { ftpPct: "% FTP", w: "W", rpm: "rpm" },
+  units: { ftpPct: "% FTP", w: "W", rpm: "rpm", perKm: "/km", thresholdPct: "% threshold", lthrPct: "% LTHR", maxHrPct: "% max HR", bpm: "bpm" },
 };
 
 function step(over: Partial<WorkoutStep>): WorkoutStep {

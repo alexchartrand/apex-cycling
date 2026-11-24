@@ -3,7 +3,9 @@ import { useTranslation } from "react-i18next";
 import { useFormat } from "../../i18n/useFormat";
 import { formatRecordTime } from "../records/timeInput";
 import { clockText } from "./profile";
+import { heartRateTargetText, paceTargetText } from "./runTargets";
 import { gearKey, isRepeat, type InnerRepeat, type WorkoutItem, type WorkoutStep } from "./types";
+import { useRunThresholds } from "./useWorkouts";
 
 /** `gearKey` → the athlete's own name for that gear ("Track bike · 50×15"). */
 type GearLabels = Record<string, string>;
@@ -36,6 +38,16 @@ function StepView({ step, gearLabels }: { step: WorkoutStep; gearLabels?: GearLa
   const { t } = useTranslation("workouts");
   const { t: tr } = useTranslation("records");
   const fmt = useFormat();
+  const thresholdPace = useRunThresholds().threshold_pace_s_per_km;
+  const runUnits = {
+    perKm: t("units.perKm"),
+    thresholdPct: t("units.thresholdPct"),
+    lthrPct: t("units.lthrPct"),
+    maxHrPct: t("units.maxHrPct"),
+    bpm: t("units.bpm"),
+  };
+  // A run's steps carry pace (and cadence in steps/min); a ride's don't.
+  const running = step.pace != null;
   const range = (low: number, high: number | null, digits = 0) =>
     high != null && high !== low ? `${fmt.number(low, digits)}–${fmt.number(high, digits)}` : fmt.number(low, digits);
 
@@ -53,8 +65,10 @@ function StepView({ step, gearLabels }: { step: WorkoutStep; gearLabels?: GearLa
     ? [tr(`events.${step.event_key}`), step.start_type ? tr(`startTypes.${step.start_type}`) : null].filter(Boolean).join(" · ")
     : null;
   const targets = [
+    paceTargetText(step, thresholdPace, runUnits),
+    heartRateTargetText(step, runUnits),
     step.power ? `${range(step.power.low, step.power.high)} ${step.power.unit === "ftp_pct" ? t("units.ftpPct") : t("units.w")}` : null,
-    step.cadence ? `${range(step.cadence.low, step.cadence.high)} ${t("units.rpm")}` : null,
+    step.cadence ? `${range(step.cadence.low, step.cadence.high)} ${running ? t("units.spm") : t("units.rpm")}` : null,
     step.rpe != null ? t("steps.rpe", { value: step.rpe }) : null,
     step.target_time_ms != null ? formatRecordTime(step.target_time_ms, fmt) : null,
     step.gear ? gearText(step.gear.chainring_teeth, step.gear.cog_teeth, gearLabels) : null,

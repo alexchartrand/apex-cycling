@@ -5,14 +5,38 @@ export type StepKind = "warmup" | "work" | "recovery" | "cooldown";
 export const STEP_KINDS: StepKind[] = ["warmup", "work", "recovery", "cooldown"];
 
 export type WorkoutSource = "mine" | "coach" | "preset";
+/** What a workout is for: it decides its targets, estimate and file formats. */
+export type WorkoutSport = "cycling" | "running";
+export const WORKOUT_SPORTS: WorkoutSport[] = ["cycling", "running"];
 /** The downloadable files: head units, Zwift, ERG apps in watts or % FTP. */
 export const EXPORT_FORMATS = ["fit", "zwo", "erg", "mrc"] as const;
 export type ExportFormat = (typeof EXPORT_FORMATS)[number];
+
+/** The files a workout of this sport downloads as: a run is a watch (.fit) workout only. */
+export function exportFormatsFor(sport: WorkoutSport | undefined): readonly ExportFormat[] {
+  return sport === "running" ? ["fit"] : EXPORT_FORMATS;
+}
 
 export interface PowerTarget {
   unit: "ftp_pct" | "watts";
   low: number;
   /** Null for a single value. */
+  high: number | null;
+}
+
+/**
+ * A running pace: % of threshold *speed* (105 = faster than threshold), or
+ * seconds per km with `low` the faster end (270–280 = 4:30–4:40/km).
+ */
+export interface PaceTarget {
+  unit: "threshold_pct" | "s_per_km";
+  low: number;
+  high: number | null;
+}
+
+export interface HeartRateTarget {
+  unit: "lthr_pct" | "max_hr_pct" | "bpm";
+  low: number;
   high: number | null;
 }
 
@@ -38,6 +62,8 @@ export interface WorkoutStep {
   laps: number | null;
   power: PowerTarget | null;
   cadence: CadenceTarget | null;
+  pace?: PaceTarget | null;
+  heart_rate?: HeartRateTarget | null;
   rpe: number | null;
   event_key: StandardEventKey | null;
   start_type: "standing" | "flying" | null;
@@ -70,6 +96,9 @@ export interface ProfileSegment {
   power_low: number | null;
   power_high: number | null;
   is_track: boolean;
+  /** Running: the pace target as shares of threshold speed. */
+  pace_low?: number | null;
+  pace_high?: number | null;
 }
 
 export interface WorkoutEstimate {
@@ -87,6 +116,7 @@ export interface WorkoutSummary {
   name: string;
   description: string | null;
   tags: string[];
+  sport?: WorkoutSport;
   is_track: boolean;
   duration_s: number;
   tss: number | null;
@@ -104,6 +134,7 @@ export interface WorkoutWrite {
   name: string;
   description: string | null;
   tags: string[];
+  sport: WorkoutSport;
   steps: WorkoutItem[];
 }
 
@@ -111,6 +142,7 @@ export interface WorkoutFilters {
   q?: string;
   tag?: string;
   track?: boolean;
+  sport?: WorkoutSport;
   source?: WorkoutSource;
   min_duration_s?: number;
   max_duration_s?: number;

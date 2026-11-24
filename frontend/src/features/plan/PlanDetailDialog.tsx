@@ -100,6 +100,7 @@ export function PlanDetailDialog({ athleteId, plan, onClose }: { athleteId: stri
               <WorkoutSteps steps={plan.workout} gearLabels={workoutGearLabels(plan)} />
               <div className="plan-detail__workout-actions">
                 <DownloadMenu
+                  sport={plan.sport}
                   download={(format) => downloadPlanWorkout(athleteId, plan.id, format)}
                   card={(size) =>
                     makeCard(

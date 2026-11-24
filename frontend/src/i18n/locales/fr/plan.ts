@@ -47,6 +47,8 @@ export default {
     noRecording: "Aucun enregistrement où lire les étapes de puissance : liez l'enregistrement de la sortie, ou liez-en un à la séance.",
     readFrom: "Lu dans",
     powerSummary: "{{hits}} cibles de puissance tenues sur {{measured}}",
+    paceSummary: "{{hits}} cibles d'allure tenues sur {{measured}}",
+    heartRate: "Fréquence cardiaque : {{status}}",
     stepStatus: { hit: "Dans la cible", under: "En dessous", over: "Au-dessus", not_ridden: "Non roulée", unmeasured: "Non mesurée" },
     cadence: "Cadence : {{status}}",
   },

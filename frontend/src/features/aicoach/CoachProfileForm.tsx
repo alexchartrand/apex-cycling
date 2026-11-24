@@ -9,7 +9,7 @@ import type { CoachProfile, CoachSettings } from "./types";
 import { useCoachProfile, useConsent, useSaveCoachProfile } from "./useAiCoach";
 
 type Draft = Record<
-  "max_weekday_minutes" | "max_weekend_minutes" | "experience" | "injuries" | "gym_details" | "other",
+  "max_weekday_minutes" | "max_weekend_minutes" | "experience" | "injuries" | "gym_details" | "other" | "running_km_per_week" | "longest_run_km",
   string
 > & {
   available_days: number[];
@@ -17,6 +17,8 @@ type Draft = Record<
   gym: boolean;
   indoor_trainer: boolean;
   power_meter: boolean;
+  treadmill: boolean;
+  heart_rate_monitor: boolean;
 };
 
 const str = (value: string | number | null | undefined) => (value == null ? "" : String(value));
@@ -36,6 +38,10 @@ function toDraft(answers: CoachProfile): Draft {
     gym: !!answers.gym,
     indoor_trainer: !!answers.indoor_trainer,
     power_meter: !!answers.power_meter,
+    running_km_per_week: str(answers.running_km_per_week),
+    longest_run_km: str(answers.longest_run_km),
+    treadmill: !!answers.treadmill,
+    heart_rate_monitor: !!answers.heart_rate_monitor,
   };
 }
 
@@ -49,6 +55,10 @@ function fromDraft(draft: Draft): CoachProfile {
     gym_details: txt(draft.gym_details),
     indoor_trainer: draft.indoor_trainer,
     power_meter: draft.power_meter,
+    running_km_per_week: num(draft.running_km_per_week),
+    longest_run_km: num(draft.longest_run_km),
+    treadmill: draft.treadmill,
+    heart_rate_monitor: draft.heart_rate_monitor,
     other: txt(draft.other),
     available_days: draft.available_days,
     track_days: draft.track_days,
@@ -141,6 +151,17 @@ export function CoachProfileForm({ athleteId }: { athleteId: string }) {
             <Checkbox label={t("profile.gym")} checked={draft.gym} onChange={(e) => set("gym", e.target.checked)} />
             <Checkbox label={t("profile.indoor")} checked={draft.indoor_trainer} onChange={(e) => set("indoor_trainer", e.target.checked)} />
             <Checkbox label={t("profile.powerMeter")} checked={draft.power_meter} onChange={(e) => set("power_meter", e.target.checked)} />
+            <Checkbox label={t("profile.heartRateMonitor")} checked={draft.heart_rate_monitor} onChange={(e) => set("heart_rate_monitor", e.target.checked)} />
+            <Checkbox label={t("profile.treadmill")} checked={draft.treadmill} onChange={(e) => set("treadmill", e.target.checked)} />
+          </div>
+          <div className="ai-form-grid">
+            <Input
+              label={t("profile.runningKmPerWeek")}
+              inputMode="decimal"
+              value={draft.running_km_per_week}
+              onChange={(e) => set("running_km_per_week", e.target.value)}
+            />
+            <Input label={t("profile.longestRunKm")} inputMode="decimal" value={draft.longest_run_km} onChange={(e) => set("longest_run_km", e.target.value)} />
           </div>
           {draft.gym && (
             <Input label={t("profile.gymDetails")} value={draft.gym_details} onChange={(e) => set("gym_details", e.target.value)} maxLength={500} />
