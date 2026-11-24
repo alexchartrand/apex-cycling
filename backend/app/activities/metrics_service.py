@@ -11,14 +11,20 @@ from dataclasses import dataclass
 from datetime import date, datetime, timedelta, timezone
 from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 
-from sqlalchemy import delete, select
+from sqlalchemy import delete, or_, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.activities import streams
-from app.activities.kinds import CYCLING_TYPE_VALUES, ActivityType
-from app.activities.models import Activity, ActivityPowerCurve, ActivitySource, ActivityStream
+from app.activities.kinds import CYCLING_TYPE_VALUES, RUNNING_TYPE_VALUES, ActivityType, is_running
+from app.activities.models import Activity, ActivityBestEffort, ActivityPowerCurve, ActivitySource, ActivityStream
 from app.activities.schemas import (
     ActivityAnalysis,
+    BestEffortPoint,
+    BestEffortRead,
+    CriticalSpeedRead,
+    RacePredictionRead,
+    RunningProfile,
+    ThresholdPaceSuggestion,
     CriticalPowerRead,
     CurvePoint,
     FtpSuggestion,
@@ -30,7 +36,7 @@ from app.activities.schemas import (
     WeeklyTypeLoad,
     ZoneDistribution,
 )
-from app.analysis import critical_power, metrics
+from app.analysis import critical_power, metrics, running
 from app.athletes.models import Athlete, AthleteMetric
 from app.athletes.service import DatedValue, metrics_as_of, metrics_at
 from app.auth.models import User
@@ -97,6 +103,28 @@ def _tss(activity: Activity, ftp_w: float | None) -> float | None:
     return metrics.training_stress_score(activity.moving_s or activity.elapsed_s, activity.normalized_power_w, ftp_w)
 
 
+def _running_tss(activity: Activity, metric_rows: Sequence[AthleteMetric], day: date) -> float | None:
+    """rTSS from normalized graded speed and the threshold pace that day, else
+    hrTSS from the average heart rate and LTHR, else nothing (sRPE then applies)."""
+    seconds = activity.moving_s or activity.elapsed_s
+    threshold = _metric_on(metric_rows, day, "threshold_pace_s_per_km")
+    if activity.ngp_mps and threshold:
+        return running.running_tss(seconds, activity.ngp_mps, running.pace_to_speed(threshold))
+    lthr = _metric_on(metric_rows, day, "lthr")
+    if activity.avg_heart_rate and lthr:
+        return running.hr_tss(seconds, activity.avg_heart_rate, lthr, _metric_on(metric_rows, day, "resting_hr"))
+    return None
+
+
+def score(activity: Activity, metric_rows: Sequence[AthleteMetric], day: date) -> float | None:
+    """The activity's training stress: a run is scored by pace or heart rate
+    (its power, if a footpod or watch measured one, is never scored against a
+    cycling FTP); anything else by power."""
+    if is_running(activity.activity_type):
+        return _running_tss(activity, metric_rows, day)
+    return _tss(activity, _ftp_on(metric_rows, day))
+
+
 async def _metric_rows(db: AsyncSession, athlete_id: uuid.UUID) -> list[AthleteMetric]:
     return list(await db.scalars(select(AthleteMetric).where(AthleteMetric.athlete_id == athlete_id)))
 
@@ -112,44 +140,93 @@ def compute_power_metrics(
     return curve, normalized
 
 
-async def apply_power_metrics(
-    db: AsyncSession, activity: Activity, time_s: Sequence[float], power: Sequence[float | None]
+@dataclass(frozen=True)
+class RunningMetrics:
+    graded: running.GradedSpeed
+    best_efforts: dict[str, float]
+
+
+def compute_running_metrics(
+    time_s: Sequence[float], channels: dict[str, Sequence[float | None]], *, flat: bool
+) -> RunningMetrics:
+    """Graded speed (no grade on a treadmill: `flat`) and best efforts. Done for
+    any recording with a speed or distance, so a ride re-typed as a run has
+    them; only runs ever read them."""
+    speed, distance = channels.get("speed_mps"), channels.get("distance_m")
+    graded = running.GradedSpeed(None, None)
+    if speed is not None:
+        gap = running.gap_speeds(speed, distance, None if flat else channels.get("altitude_m"))
+        graded = running.graded_speed(time_s, gap)
+    efforts = running.best_efforts(time_s, distance) if distance is not None else {}
+    return RunningMetrics(graded=graded, best_efforts=efforts)
+
+
+async def _scoring_day(db: AsyncSession, activity: Activity) -> date:
+    return local_day(activity.start_time, await athlete_timezone(db, await db.get(Athlete, activity.athlete_id)))
+
+
+async def apply_recording_metrics(
+    db: AsyncSession, activity: Activity, time_s: Sequence[float], channels: dict[str, Sequence[float | None]]
 ) -> None:
-    """(Re)computes the power curve, normalized power and TSS of an activity
-    already added to the session. Doesn't commit."""
-    curve, normalized = await asyncio.to_thread(compute_power_metrics, time_s, power)
-    activity.normalized_power_w = normalized
-    zone = await athlete_timezone(db, await db.get(Athlete, activity.athlete_id))
-    activity.tss = _tss(activity, _ftp_on(await _metric_rows(db, activity.athlete_id), local_day(activity.start_time, zone)))
+    """(Re)computes everything derived from an activity's samples — power curve
+    and normalized power, graded speed and best efforts — and its training
+    stress, for an activity already added to the session. Doesn't commit."""
+    power = channels.get("power_w")
+    curve: dict[int, float] = {}
+    if power is not None:
+        curve, activity.normalized_power_w = await asyncio.to_thread(compute_power_metrics, time_s, power)
+    run = await asyncio.to_thread(
+        compute_running_metrics, time_s, channels, flat=activity.activity_type == ActivityType.TREADMILL.value
+    )
+    activity.ngp_mps, activity.avg_gap_mps = run.graded.ngp_mps, run.graded.avg_gap_mps
+    activity.tss = score(activity, await _metric_rows(db, activity.athlete_id), await _scoring_day(db, activity))
 
     await db.flush()  # the activity row must exist before curve rows point at it
     await db.execute(delete(ActivityPowerCurve).where(ActivityPowerCurve.activity_id == activity.id))
+    await db.execute(delete(ActivityBestEffort).where(ActivityBestEffort.activity_id == activity.id))
     db.add_all(
         ActivityPowerCurve(activity_id=activity.id, duration_s=duration, power_w=watts) for duration, watts in curve.items()
     )
-
-
-async def rebuild_power_metrics(db: AsyncSession, activity: Activity) -> bool:
-    """Recomputes from the stored stream; False when there's no power in it."""
-    stream = await db.get(ActivityStream, activity.id)
-    if stream is None or stream.power_w is None:
-        return False
-    await apply_power_metrics(
-        db, activity, streams.unpack("time_s", stream.time_s), streams.unpack("power_w", stream.power_w)
+    db.add_all(
+        ActivityBestEffort(activity_id=activity.id, distance_key=key, time_s=seconds)
+        for key, seconds in run.best_efforts.items()
     )
+
+
+async def rebuild_metrics(db: AsyncSession, activity: Activity) -> bool:
+    """Recomputes from the stored stream; False when there is none."""
+    stream = await db.get(ActivityStream, activity.id)
+    if stream is None:
+        return False
+    channels = {
+        channel: streams.unpack(channel, blob)
+        for channel in streams.CHANNELS
+        if channel != "time_s" and (blob := getattr(stream, channel)) is not None
+    }
+    await apply_recording_metrics(db, activity, streams.unpack("time_s", stream.time_s), channels)
     return True
 
 
+async def rescore(db: AsyncSession, activity: Activity) -> None:
+    """Re-derives one activity's training stress after its type changed (a ride
+    re-typed as a run is scored by pace from then on). Doesn't commit."""
+    activity.tss = score(activity, await _metric_rows(db, activity.athlete_id), await _scoring_day(db, activity))
+
+
 async def refresh_tss(db: AsyncSession, athlete: Athlete) -> None:
-    """Re-derives TSS for the athlete's power activities from the stored
-    normalized power, after their FTP history changed. Doesn't commit."""
+    """Re-derives training stress from the stored normalized power / graded
+    speed / average heart rate, after the athlete's FTP, threshold pace, LTHR
+    or resting heart-rate history changed. Doesn't commit."""
     rows = await _metric_rows(db, athlete.id)
     zone = await athlete_timezone(db, athlete)
-    powered = await db.scalars(
-        select(Activity).where(Activity.athlete_id == athlete.id, Activity.normalized_power_w.is_not(None))
+    scored = await db.scalars(
+        select(Activity).where(
+            Activity.athlete_id == athlete.id,
+            or_(Activity.normalized_power_w.is_not(None), Activity.activity_type.in_(RUNNING_TYPE_VALUES)),
+        )
     )
-    for activity in powered:
-        activity.tss = _tss(activity, _ftp_on(rows, local_day(activity.start_time, zone)))
+    for activity in scored:
+        activity.tss = score(activity, rows, local_day(activity.start_time, zone))
 
 
 # --- reading ---------------------------------------------------------------
@@ -339,6 +416,68 @@ async def power_profile(db: AsyncSession, athlete: Athlete, viewer: User, *, day
     )
 
 
+async def best_pace_curve(
+    db: AsyncSession, athlete: Athlete, viewer: User, *, start: datetime | None, end: datetime | None
+) -> list[BestEffortPoint]:
+    """The athlete's fastest run over each standard distance in a date range,
+    with the run that set it (runs only: a ride covers 10 km faster)."""
+    query = (
+        select(ActivityBestEffort.distance_key, ActivityBestEffort.time_s, Activity.id, Activity.start_time)
+        .join(Activity, Activity.id == ActivityBestEffort.activity_id)
+        .where(*visible_conditions(athlete, viewer), Activity.activity_type.in_(RUNNING_TYPE_VALUES))
+    )
+    if start is not None:
+        query = query.where(Activity.start_time >= start)
+    if end is not None:
+        query = query.where(Activity.start_time < end)
+    best: dict[str, BestEffortPoint] = {}
+    for key, time_s, activity_id, start_time in await db.execute(query):
+        if key in running.RUNNING_DISTANCES and (key not in best or time_s < best[key].time_s):
+            best[key] = BestEffortPoint(
+                distance_key=key,
+                distance_m=running.RUNNING_DISTANCES[key],
+                time_s=time_s,
+                activity_id=activity_id,
+                start_time=start_time,
+            )
+    return sorted(best.values(), key=lambda point: point.distance_m)
+
+
+async def running_profile(db: AsyncSession, athlete: Athlete, viewer: User, *, days: int) -> RunningProfile:
+    """Critical speed, a threshold-pace suggestion and race predictions from the
+    best runs of the last `days` days."""
+    now = datetime.now(timezone.utc)
+    curve = await best_pace_curve(db, athlete, viewer, start=now - timedelta(days=days), end=None)
+    efforts = {point.distance_key: point.time_s for point in curve}
+    fit = running.fit_critical_speed(efforts)
+
+    today = local_day(now, await athlete_timezone(db, athlete))
+    current = (await metrics_at(db, athlete.id, today))["threshold_pace_s_per_km"]
+    current_pace = float(current.value) if current is not None else None
+
+    suggestion = None
+    suggested = running.suggest_threshold_speed(efforts, fit)
+    if suggested is not None and running.worth_suggesting(
+        suggested[0], running.pace_to_speed(current_pace) if current_pace else None
+    ):
+        suggestion = ThresholdPaceSuggestion(threshold_pace_s_per_km=running.speed_to_pace(suggested[0]), basis=suggested[1])
+    return RunningProfile(
+        days=days,
+        best_efforts=curve,
+        critical_speed=CriticalSpeedRead(cs_mps=fit.cs_mps, d_prime_m=fit.d_prime_m, r_squared=fit.r_squared, points=fit.points)
+        if fit
+        else None,
+        threshold_pace_current_s_per_km=current_pace,
+        threshold_pace_suggestion=suggestion,
+        predictions=[
+            RacePredictionRead(
+                distance_key=p.key, distance_m=running.RUNNING_DISTANCES[p.key], time_s=p.time_s, source_key=p.source_key
+            )
+            for p in running.predict_races(efforts)
+        ],
+    )
+
+
 async def analyze_activity(db: AsyncSession, athlete: Athlete, activity: Activity) -> ActivityAnalysis:
     """Zones, intensity and per-kilogram figures of one activity, from its
     stored samples and the athlete's FTP / weight / max HR on that day."""
@@ -349,9 +488,13 @@ async def analyze_activity(db: AsyncSession, athlete: Athlete, activity: Activit
     weight = float(values["weight_kg"].value) if values["weight_kg"] else None
     max_hr_value = _metric_on(rows, day, "max_hr")
     max_hr = int(max_hr_value) if max_hr_value else None
+    is_run = is_running(activity.activity_type)
+    threshold_pace = _metric_on(rows, day, "threshold_pace_s_per_km") if is_run else None
+    lthr_value = _metric_on(rows, day, "lthr") if is_run else None
+    lthr = int(lthr_value) if lthr_value else None
 
     stream = await db.get(ActivityStream, activity.id)
-    power_zones = hr_zones = None
+    power_zones = hr_zones = pace_zones = None
     work_kj = None
     if stream is not None:
         time_s = streams.unpack("time_s", stream.time_s)
@@ -361,16 +504,43 @@ async def analyze_activity(db: AsyncSession, athlete: Athlete, activity: Activit
             if ftp:
                 limits = metrics.power_zone_limits(ftp)
                 power_zones = ZoneDistribution(limits=limits, seconds=metrics.time_in_zones(series, limits))
-        if stream.heart_rate is not None and max_hr:
+        if stream.heart_rate is not None and (max_hr or lthr):
             beats = metrics.resample_1hz(time_s, streams.unpack("heart_rate", stream.heart_rate), pauses="skip")
-            limits = metrics.hr_zone_limits(max_hr)
+            limits = running.lthr_zone_limits(lthr) if lthr else metrics.hr_zone_limits(max_hr)
             hr_zones = ZoneDistribution(limits=limits, seconds=metrics.time_in_zones(beats, limits))
+        if is_run and threshold_pace and stream.speed_mps is not None:
+            speed = streams.unpack("speed_mps", stream.speed_mps)
+            distance = streams.unpack("distance_m", stream.distance_m) if stream.distance_m is not None else None
+            altitude = streams.unpack("altitude_m", stream.altitude_m) if stream.altitude_m is not None else None
+            flat = activity.activity_type == ActivityType.TREADMILL.value
+            gap = running.gap_speeds(speed, distance, None if flat else altitude)
+            limits = running.pace_zone_limits(running.pace_to_speed(threshold_pace))
+            pace_zones = ZoneDistribution(
+                limits=limits, seconds=metrics.time_in_zones(running.moving_series(time_s, gap), limits)
+            )
 
     normalized, average = activity.normalized_power_w, activity.avg_power_w
     curve = await db.scalars(
         select(ActivityPowerCurve).where(ActivityPowerCurve.activity_id == activity.id).order_by(ActivityPowerCurve.duration_s)
     )
+    efforts = (
+        await db.scalars(select(ActivityBestEffort).where(ActivityBestEffort.activity_id == activity.id))
+        if is_run
+        else []
+    )
     return ActivityAnalysis(
+        threshold_pace_s_per_km=threshold_pace,
+        lthr=lthr,
+        pace_zones=pace_zones,
+        hr_zone_basis="lthr" if lthr else "max_hr",
+        best_efforts=sorted(
+            (
+                BestEffortRead(distance_key=e.distance_key, distance_m=running.RUNNING_DISTANCES[e.distance_key], time_s=e.time_s)
+                for e in efforts
+                if e.distance_key in running.RUNNING_DISTANCES
+            ),
+            key=lambda e: e.distance_m,
+        ),
         ftp_w=ftp,
         weight_kg=weight,
         max_hr=max_hr,

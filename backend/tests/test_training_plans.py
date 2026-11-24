@@ -135,7 +135,7 @@ async def test_a_plan_is_validated(client, db_session):
     url = f"/athletes/{athlete_id}/training-plans"
     bad = [
         _training_plan(name=" "),
-        _training_plan(sport="running"),
+        _training_plan(sport="swimming"),
         _training_plan(end_date=_day(-20)),
         _training_plan(end_date=_day(400)),
         _training_plan(goal_date=_day(90)),

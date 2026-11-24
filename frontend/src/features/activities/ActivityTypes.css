@@ -2,6 +2,9 @@
 .type-cycling { --type-color: var(--color-type-cycling); }
 .type-track_cycling { --type-color: var(--color-type-track_cycling); }
 .type-indoor_cycling { --type-color: var(--color-type-indoor_cycling); }
+.type-running { --type-color: var(--color-type-running); }
+.type-trail_running { --type-color: var(--color-type-trail_running); }
+.type-treadmill { --type-color: var(--color-type-treadmill); }
 .type-strength { --type-color: var(--color-type-strength); }
 .type-other { --type-color: var(--color-type-other); }
 

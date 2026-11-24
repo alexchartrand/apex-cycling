@@ -250,16 +250,22 @@ async def test_repeat_syncs_do_not_refetch_and_runs_are_recorded(client, strava)
     assert len((await _status(client, athlete_id))["runs"]) == 2
 
 
-async def test_only_real_rides_are_fetched(client, strava):
+async def test_only_recorded_rides_and_runs_are_fetched(client, strava):
     athlete_id = await _rider(client)
-    run = RemoteStravaActivity("run", "Run", "Run", START, 100, 100, False, False)
+    run = RemoteStravaActivity("run", "Run", "TrailRun", START, 120, 120, False, False)
+    swim = RemoteStravaActivity("swim", "Swim", "Swim", START.replace(day=4), 100, 100, False, False)
     manual = RemoteStravaActivity("manual", "Manual", "Ride", START.replace(day=2), 100, 100, False, True)
-    strava.activities = [run, manual, _ride("ride", 3)]
-    strava.streams = {"ride": _streams()}
+    strava.activities = [run, swim, manual, _ride("ride", 3)]
+    run_streams = {**_streams(), "velocity_smooth": [3.0] * 120, "cadence": [86] * 120}
+    del run_streams["watts"]
+    strava.streams = {"ride": _streams(), "run": run_streams}
 
     await _connect(client, athlete_id)
 
-    assert strava.streams_requested == ["ride"]
+    assert sorted(strava.streams_requested) == ["ride", "run"]
+    activities = {a["name"]: a for a in (await client.get(f"/athletes/{athlete_id}/activities")).json()}
+    assert activities["Run"]["activity_type"] == "trail_running"
+    assert activities["Run"]["avg_cadence"] == 172  # Strava's per-leg cadence, as steps/min
 
 
 async def test_power_without_a_meter_is_not_imported(client, strava):

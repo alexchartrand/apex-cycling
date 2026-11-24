@@ -1,6 +1,9 @@
 import math
+import statistics
 from dataclasses import dataclass, field
 from datetime import datetime, timezone
+
+from app.activities.kinds import classify, is_running
 
 # Bounds on what a sensor can plausibly report; anything outside is a glitch
 # (a power meter spiking to 65535 W, a strap reading 0 bpm) and becomes "no reading".
@@ -9,7 +12,30 @@ _PLAUSIBLE = {
     "heart_rate": (20, 250),
     "cadence": (0, 250),
     "speed_mps": (0, 40),
+    "stride_length_m": (0.2, 3.5),
+    "vertical_oscillation_mm": (10, 250),
+    "ground_contact_ms": (80, 800),
+    "vertical_ratio_pct": (1, 30),
 }
+
+# Every channel a recording can carry besides time, in storage order.
+CHANNELS = (
+    "power_w",
+    "heart_rate",
+    "cadence",
+    "speed_mps",
+    "distance_m",
+    "altitude_m",
+    "stride_length_m",
+    "vertical_oscillation_mm",
+    "ground_contact_ms",
+    "vertical_ratio_pct",
+)
+
+# Watches count a run's cadence per leg (strides/min, ~80–100); runners speak
+# in steps per minute (~160–190). A run whose typical cadence is below this is
+# per-leg and doubled; one already in steps/min (some apps) is left alone.
+_PER_LEG_CADENCE_BELOW = 120
 
 # A day and a half of 1 Hz recording. Stops a crafted file from allocating
 # arrays without bound; no real ride comes close.
@@ -29,6 +55,11 @@ class Sample:
     speed_mps: float | None = None
     distance_m: float | None = None
     altitude_m: float | None = None
+    # Running dynamics (a running watch, HRM-Pro, footpod).
+    stride_length_m: float | None = None
+    vertical_oscillation_mm: float | None = None
+    ground_contact_ms: float | None = None
+    vertical_ratio_pct: float | None = None
     # GPX has no distance field: the parser keeps the position to derive it.
     latitude: float | None = None
     longitude: float | None = None
@@ -74,7 +105,7 @@ def build_activity(
     """Turns raw per-point samples into a `ParsedActivity`: orders them in
     time, drops repeated timestamps, blanks implausible readings, and fills in
     distance (from positions) and speed (from distance) when the file lacks
-    them."""
+    them. A run's cadence is brought to steps per minute."""
     if len(samples) > MAX_SAMPLES:
         raise ActivityParseError(f"too many samples ({len(samples)})")
     timed = sorted(samples, key=lambda s: _as_utc(s.time))
@@ -100,11 +131,21 @@ def build_activity(
         _speed_from_distance(unique, time_s)
 
     channels: dict[str, list[float | None]] = {}
-    for channel in ("power_w", "heart_rate", "cadence", "speed_mps", "distance_m", "altitude_m"):
+    for channel in CHANNELS:
         values = [getattr(s, channel) for s in unique]
         if any(v is not None for v in values):
             channels[channel] = values
+    if "cadence" in channels and is_running(classify(sport).value):
+        channels["cadence"] = steps_per_minute(channels["cadence"])
     return ParsedActivity(start_time=start, time_s=time_s, channels=channels, sport=sport, name=name, timer_s=timer_s)
+
+
+def steps_per_minute(cadence: list[float | None]) -> list[float | None]:
+    """A run's cadence in steps per minute: doubled when it is per leg."""
+    moving = [c for c in cadence if c]
+    if not moving or statistics.median(moving) >= _PER_LEG_CADENCE_BELOW:
+        return cadence
+    return [None if c is None else c * 2 for c in cadence]
 
 
 def _distance_from_positions(samples: list[Sample]) -> None:

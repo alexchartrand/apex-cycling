@@ -1,10 +1,19 @@
-import { Activity as ActivityIcon, Bike, Dumbbell, Gauge, House, type LucideIcon } from "lucide-react";
+import { Activity as ActivityIcon, Bike, Dumbbell, Footprints, Gauge, House, Mountain, type LucideIcon } from "lucide-react";
 import type { LogItem } from "./logItems";
 import type { Channel } from "./streamChart";
 import type { Activity, ActivityType, ActivityUpdate } from "./types";
 
 /** Every kind of training, in the order pickers and legends show them. */
-export const ACTIVITY_TYPES: readonly ActivityType[] = ["track_cycling", "cycling", "indoor_cycling", "strength", "other"];
+export const ACTIVITY_TYPES: readonly ActivityType[] = [
+  "track_cycling",
+  "cycling",
+  "indoor_cycling",
+  "running",
+  "trail_running",
+  "treadmill",
+  "strength",
+  "other",
+];
 
 /** The type's color, a theme token (`--color-type-*` in tokens.css). */
 export function typeColor(type: ActivityType): string {
@@ -15,6 +24,9 @@ const ICONS: Record<ActivityType, LucideIcon> = {
   cycling: Bike,
   track_cycling: Gauge,
   indoor_cycling: House,
+  running: Footprints,
+  trail_running: Mountain,
+  treadmill: House,
   strength: Dumbbell,
   other: ActivityIcon,
 };
@@ -40,6 +52,10 @@ export const TYPE_FEATURES: Record<ActivityType, TypeFeatures> = {
   track_cycling: { channels: ["power", "heartRate", "cadence", "speed"], distanceAxis: true, power: true, gearing: true, elevation: false },
   // Zwift and the like simulate a real road, altitude and distance included.
   indoor_cycling: { channels: ALL_CHANNELS, distanceAxis: true, power: true, gearing: false, elevation: true },
+  running: { channels: ALL_CHANNELS, distanceAxis: true, power: true, gearing: false, elevation: true },
+  trail_running: { channels: ALL_CHANNELS, distanceAxis: true, power: true, gearing: false, elevation: true },
+  // A treadmill's "altitude" is a constant or an incline setting, not a climb.
+  treadmill: { channels: ["power", "heartRate", "cadence", "speed"], distanceAxis: true, power: true, gearing: false, elevation: false },
   strength: { channels: ["heartRate"], distanceAxis: false, power: false, gearing: false, elevation: false },
   other: { channels: ALL_CHANNELS, distanceAxis: true, power: true, gearing: false, elevation: true },
 };

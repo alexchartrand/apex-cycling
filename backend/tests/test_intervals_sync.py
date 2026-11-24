@@ -160,7 +160,7 @@ async def test_a_second_sync_does_not_download_again(client, intervals):
 # --- what gets imported ------------------------------------------------------------------
 
 
-async def test_only_rides_and_gym_sessions_with_data_are_imported(client, intervals):
+async def test_only_rides_runs_and_gym_sessions_with_data_are_imported(client, intervals):
     athlete_id = await _rider(client)
     intervals.activities = [
         _remote("ride", day=1),
@@ -178,12 +178,18 @@ async def test_only_rides_and_gym_sessions_with_data_are_imported(client, interv
     assert sorted(a["start_time"][:10] for a in await _activities(client, athlete_id)) == [
         "2026-06-01",
         "2026-06-02",
+        "2026-06-03",
         "2026-06-07",
     ]
-    assert set(intervals.downloads) == {"ride", "virtual", "gym", "nofile"}  # no point asking for runs or Strava
+    assert set(intervals.downloads) == {"ride", "virtual", "run", "gym", "nofile"}  # no point asking for Strava
     # Intervals.icu's type says more than the files (all plain "cycling" here).
     types = {a["start_time"][:10]: a["activity_type"] for a in await _activities(client, athlete_id)}
-    assert types == {"2026-06-01": "cycling", "2026-06-02": "indoor_cycling", "2026-06-07": "strength"}
+    assert types == {
+        "2026-06-01": "cycling",
+        "2026-06-02": "indoor_cycling",
+        "2026-06-03": "running",
+        "2026-06-07": "strength",
+    }
 
 
 def _gym(id: str, day: int, **fields):

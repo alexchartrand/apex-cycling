@@ -7,7 +7,11 @@ best guess and the athlete may override it (`Activity.activity_type_manual`).
 
 Stored as a plain string column (not a database enum) so a new kind is just a
 new member here. Power analysis only ever reads `CYCLING_TYPES`, so the power
-of a future running activity can't leak into the cycling power curve.
+of a run (Stryd, a Garmin watch) can't leak into the cycling power curve.
+
+Names are read in two steps: the *family* first (running or not: "road" and
+"virtual_activity" are FIT sub-sports of both cycling and running), then the
+most specific kind within it.
 """
 
 import enum
@@ -18,6 +22,9 @@ class ActivityType(str, enum.Enum):
     CYCLING = "cycling"
     TRACK_CYCLING = "track_cycling"
     INDOOR_CYCLING = "indoor_cycling"
+    RUNNING = "running"
+    TRAIL_RUNNING = "trail_running"
+    TREADMILL = "treadmill"
     STRENGTH = "strength"
     OTHER = "other"
 
@@ -27,12 +34,26 @@ CYCLING_TYPES: frozenset[ActivityType] = frozenset(
 )
 CYCLING_TYPE_VALUES: tuple[str, ...] = tuple(sorted(t.value for t in CYCLING_TYPES))
 
+RUNNING_TYPES: frozenset[ActivityType] = frozenset(
+    {ActivityType.RUNNING, ActivityType.TRAIL_RUNNING, ActivityType.TREADMILL}
+)
+RUNNING_TYPE_VALUES: tuple[str, ...] = tuple(sorted(t.value for t in RUNNING_TYPES))
+
 # The sports an athlete says they do (`Athlete.sports`): what the app shows them.
-# Coarser than activity types — indoor rides are "cycling". Running joins here.
-ATHLETE_SPORTS: tuple[str, ...] = (ActivityType.TRACK_CYCLING.value, ActivityType.CYCLING.value, ActivityType.STRENGTH.value)
+# Coarser than activity types — indoor rides are "cycling", treadmill runs "running".
+ATHLETE_SPORTS: tuple[str, ...] = (
+    ActivityType.TRACK_CYCLING.value,
+    ActivityType.CYCLING.value,
+    ActivityType.RUNNING.value,
+    ActivityType.STRENGTH.value,
+)
 
 # The sports a training plan can be for (`training_plans`).
-PLAN_SPORTS: tuple[str, ...] = (ActivityType.CYCLING.value, ActivityType.TRACK_CYCLING.value)
+PLAN_SPORTS: tuple[str, ...] = (ActivityType.CYCLING.value, ActivityType.TRACK_CYCLING.value, ActivityType.RUNNING.value)
+
+
+def is_running(activity_type: str | None) -> bool:
+    return activity_type in RUNNING_TYPE_VALUES
 
 # Normalized (lower case, letters only) source names → kind.
 _NAMES: dict[str, ActivityType] = {
@@ -67,6 +88,27 @@ _NAMES: dict[str, ActivityType] = {
     "workout": ActivityType.STRENGTH,
 }
 
+# Names that make an activity a run. Within a run, the sub-sport picks the kind
+# (`_RUNNING_SUBSPORTS`); anything else there is a plain run.
+_RUNNING_NAMES: dict[str, ActivityType] = {
+    # FIT sport / sub_sport, TCX "Running", GPX <type>
+    "running": ActivityType.RUNNING,
+    "run": ActivityType.RUNNING,
+    "trailrunning": ActivityType.TRAIL_RUNNING,
+    "indoorrunning": ActivityType.TREADMILL,
+    "treadmillrunning": ActivityType.TREADMILL,
+    # Intervals.icu / Strava
+    "trailrun": ActivityType.TRAIL_RUNNING,
+    "virtualrun": ActivityType.TREADMILL,
+    "treadmill": ActivityType.TREADMILL,
+}
+_RUNNING_SUBSPORTS: dict[str, ActivityType] = {
+    "trail": ActivityType.TRAIL_RUNNING,
+    "virtualactivity": ActivityType.TREADMILL,
+    "treadmill": ActivityType.TREADMILL,
+    "indoor": ActivityType.TREADMILL,
+}
+
 # A specific answer beats a vague one: "cycling" + "indoor_cycling" is indoor.
 _SPECIFICITY = {
     ActivityType.OTHER: 0,
@@ -74,6 +116,9 @@ _SPECIFICITY = {
     ActivityType.STRENGTH: 2,
     ActivityType.TRACK_CYCLING: 3,
     ActivityType.INDOOR_CYCLING: 3,
+    ActivityType.RUNNING: 1,
+    ActivityType.TRAIL_RUNNING: 3,
+    ActivityType.TREADMILL: 3,
 }
 
 
@@ -92,13 +137,19 @@ def refresh_type(activity) -> None:
         activity.activity_type = detected_type(activity).value
 
 
-def _kind_of(name: str | None) -> ActivityType | None:
-    if not name:
-        return None
+def _key(name: str) -> str | None:
     key = re.sub(r"[^a-z]", "", name.lower())
-    if key in ("generic", "all", "invalid", ""):
-        return None
+    return None if key in ("generic", "all", "invalid", "") else key
+
+
+def _kind_of(key: str) -> ActivityType:
     return _NAMES.get(key, ActivityType.OTHER)
+
+
+def _running_kind_of(key: str) -> ActivityType | None:
+    """A kind of run, or None for a name that says nothing about it ("road",
+    "street"…, the FIT sub-sports a run shares with a ride)."""
+    return _RUNNING_NAMES.get(key) or _RUNNING_SUBSPORTS.get(key)
 
 
 def source_sport(*names: str | None) -> str | None:
@@ -116,9 +167,14 @@ def source_sport(*names: str | None) -> str | None:
 def classify(*names: str | None) -> ActivityType:
     """The most specific kind any of the source's names gives (sport,
     sub-sport, the platform's own type…, each possibly "a/b" as `source_sport`
-    joins them); cycling when none is stated, since that is what this app is for."""
-    parts = [part for name in names if name for part in name.split("/")]
-    kinds = [kind for kind in map(_kind_of, parts) if kind is not None]
-    if not kinds:
+    joins them); cycling when none is stated, since that is what this app was
+    first for. Any running name makes it a run, whose sub-sport then decides
+    between road, trail and treadmill."""
+    keys = [key for name in names if name for part in name.split("/") if (key := _key(part))]
+    if not keys:
         return ActivityType.CYCLING
+    if any(key in _RUNNING_NAMES for key in keys):
+        kinds = [kind for kind in map(_running_kind_of, keys) if kind is not None]
+    else:
+        kinds = [_kind_of(key) for key in keys]
     return max(kinds, key=lambda kind: _SPECIFICITY[kind])

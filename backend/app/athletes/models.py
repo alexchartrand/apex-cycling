@@ -147,3 +147,6 @@ class AthleteMetric(UUIDPrimaryKeyMixin, TimestampMixin, Base):
     ftp_w: Mapped[int | None] = mapped_column(Integer, nullable=True)
     max_hr: Mapped[int | None] = mapped_column(Integer, nullable=True)
     resting_hr: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    # Running: the pace held for about an hour, and the heart rate at it.
+    threshold_pace_s_per_km: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    lthr: Mapped[int | None] = mapped_column(Integer, nullable=True)

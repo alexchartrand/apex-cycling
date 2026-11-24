@@ -28,6 +28,12 @@ _MESSAGES = {
             "distance": (5, _UINT32, 100, 0),
             "speed": (6, _UINT16, 1000, 0),
             "power": (7, _UINT16, 1, 0),
+            # running dynamics
+            "vertical_oscillation": (39, _UINT16, 10, 0),
+            "stance_time": (41, _UINT16, 10, 0),
+            "fractional_cadence": (53, _UINT8, 128, 0),
+            "vertical_ratio": (83, _UINT16, 100, 0),
+            "step_length": (85, _UINT16, 10, 0),
         },
     ),
     "session": (
@@ -80,7 +86,10 @@ def build_fit(
     corrupt_crc: bool = False,
 ) -> bytes:
     """`records`: one dict per sample with `t` (seconds after `start`) and any
-    of power, heart_rate, cadence (rpm), speed (m/s), distance (m), altitude (m)."""
+    of power, heart_rate, cadence (rpm, or strides/min for a run), speed (m/s),
+    distance (m), altitude (m), and the running dynamics vertical_oscillation
+    (mm), stance_time (ms), fractional_cadence, vertical_ratio (%), step_length (mm).
+    FIT sports: 1 running, 2 cycling; running sub-sports 1 treadmill, 3 trail."""
     body = _message(0, "file_id", {"type": 4, "time_created": fit_time(start)})
     for record in records:
         values = {key: value for key, value in record.items() if key != "t"}

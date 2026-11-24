@@ -16,6 +16,14 @@
 
 ## ✨ Features
 
+- [~] 🔴 Running support everywhere (import, metrics, workouts, plans, goals, AI coach, UI) — *added 11/24*
+  - [x] R1 Types & import — *done 11/24*: `running` / `trail_running` / `treadmill` (two-step `classify`: family, then sub-sport, so a Zwift run is a treadmill run, not an indoor ride), runs kept by the Intervals.icu and Strava syncs, cadence in steps/min (`parsers/base.steps_per_minute`: per-leg cadence doubled, FIT `fractional_cadence`, TCX `RunCadence`), running dynamics channels (stride length, vertical oscillation, ground contact, vertical ratio; migration 0032), `running` in `ATHLETE_SPORTS` / `PLAN_SPORTS` and the frontend type/sport registries.
+  - [x] R2 Running metrics — *done 11/24*: GAP/NGP (Minetti), threshold pace + LTHR on `AthleteMetric`, rTSS/hrTSS (a run's power never scored against the cycling FTP), Friel pace zones + LTHR heart-rate zones, best efforts 400 m → marathon, `/pace-curve`, `/running-profile` (critical speed, threshold suggestion, Riegel predictions); migration 0033. Existing runs need `python -m app.activities.cli recompute-metrics` once after deploy (and `reclassify` for old FIT uploads).
+  - [ ] R3 Running workouts: `Workout.sport`, pace/HR targets, running presets, .fit (sport 1, speed targets), Intervals.icu `Run`, pace step compliance.
+  - [ ] R4 Plans, running goals/races, AI coach running rules and brief.
+  - [ ] R5 Frontend: pace everywhere, GAP/dynamics charts, `/running` page, settings, workout editor, plans/goals/AI coach.
+  - Not checked against a real Garmin/Coros/Strava/Intervals.icu run (synthetic FIT files only).
+
 - [ ] 🟡 AI coach: checks against the live Mistral API — *added 11/12 (Sprint AI shipped the same day, scripted model only)*
   - [x] Model id, function calling, French « vous », cost per turn — *checked 11/18*: `mistral-large-4` (= `-latest`), parallel tool calls and `save_profile` well-formed, brief ≈ 3k tokens. It reasons: at the default effort `high` an intake plan took 13 min / $0.18 (4 proposals cut off at 8000 tokens); with `reasoning_effort=medium`, a 300 s timeout without read-timeout retries, a cut-off notice and prompt tweaks it took 2 min 51 s / $0.03, one valid proposal. The proposal call alone is still ~140 s → streaming matters.
   - [x] Intake end to end on the test account — *checked 11/18 through the API* (Intervals.icu push not part of it: the test account has no connection): 4 questions, `save_profile` complete in one call, 12-week program (3 weeks detailed, 18 sessions mostly presets, light weeks 3/6/9, dates/weekdays right), turns of 42 s and 125 s, Accept → 18 `created_by_ai` plans + the outline in `AiCoachProfile.program`. Follow-ups it showed, all fixed 11/18 (`5c2181d`, `f53059b`; rechecked live: honest 14 % gap + 1:15–1:16 intermediate target, race set, outline to the race, a new program replaces the previous one's 18 upcoming sessions):

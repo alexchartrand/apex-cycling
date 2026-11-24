@@ -85,7 +85,7 @@ class StravaSyncService:
             else:
                 logger.info("Strava connection %s has more than %d activities to list", connection.id, _MAX_PAGES * _PAGE_SIZE)
 
-            candidates = [a for a in remote if a.is_ride and not a.manual]
+            candidates = [a for a in remote if a.is_wanted and not a.manual]
             skipped = len(remote) - len(candidates)
             known = await self._connections.known_external_ids(connection.id, [a.id for a in candidates])
             pending = []

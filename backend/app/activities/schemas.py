@@ -31,6 +31,8 @@ class ActivityRead(BaseModel):
     avg_power_w: float | None
     max_power_w: float | None
     normalized_power_w: float | None
+    ngp_mps: float | None = None
+    avg_gap_mps: float | None = None
     tss: float | None
     avg_heart_rate: float | None
     max_heart_rate: float | None
@@ -82,6 +84,50 @@ class FtpSuggestion(BaseModel):
     source_duration_s: int
     source_activity_id: uuid.UUID
     source_power_w: float
+
+
+class BestEffortPoint(BaseModel):
+    """The fastest time over one standard running distance, with the run that set it."""
+
+    distance_key: str
+    distance_m: float
+    time_s: float
+    activity_id: uuid.UUID
+    start_time: datetime
+
+
+class CriticalSpeedRead(BaseModel):
+    cs_mps: float
+    d_prime_m: float
+    r_squared: float
+    points: int
+
+
+class ThresholdPaceSuggestion(BaseModel):
+    threshold_pace_s_per_km: float
+    # "critical_speed" (95 % of CS) or "riegel" (one-hour pace from the best effort nearest an hour).
+    basis: str
+
+
+class RacePredictionRead(BaseModel):
+    distance_key: str
+    distance_m: float
+    time_s: float
+    # The best effort it is extrapolated from.
+    source_key: str
+
+
+class RunningProfile(BaseModel):
+    """What the last `days` days of runs say: best efforts, critical speed,
+    a threshold-pace suggestion and race predictions."""
+
+    days: int
+    best_efforts: list[BestEffortPoint]
+    critical_speed: CriticalSpeedRead | None
+    threshold_pace_current_s_per_km: float | None
+    # Set only when it differs from the current threshold by more than a couple of percent.
+    threshold_pace_suggestion: ThresholdPaceSuggestion | None
+    predictions: list[RacePredictionRead]
 
 
 class PowerProfile(BaseModel):
@@ -165,6 +211,10 @@ class ActivityStreamsRead(BaseModel):
     speed_mps: list[float | None] | None
     distance_m: list[float | None] | None
     altitude_m: list[float | None] | None
+    stride_length_m: list[float | None] | None = None
+    vertical_oscillation_mm: list[float | None] | None = None
+    ground_contact_ms: list[float | None] | None = None
+    vertical_ratio_pct: list[float | None] | None = None
 
 
 class ZoneDistribution(BaseModel):
@@ -179,6 +229,12 @@ class CurvePoint(BaseModel):
     power_w: float
 
 
+class BestEffortRead(BaseModel):
+    distance_key: str
+    distance_m: float
+    time_s: float
+
+
 class ActivityAnalysis(BaseModel):
     ftp_w: float | None
     weight_kg: float | None
@@ -191,3 +247,10 @@ class ActivityAnalysis(BaseModel):
     power_zones: ZoneDistribution | None
     hr_zones: ZoneDistribution | None
     power_curve: list[CurvePoint]
+    # Running: thresholds that day, zones by grade-adjusted pace, the heart-rate
+    # zones' basis ("lthr" for a run with an LTHR, else "max_hr") and the run's best efforts.
+    threshold_pace_s_per_km: float | None = None
+    lthr: int | None = None
+    pace_zones: ZoneDistribution | None = None
+    hr_zone_basis: str = "max_hr"
+    best_efforts: list[BestEffortRead] = []

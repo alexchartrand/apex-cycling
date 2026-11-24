@@ -1,7 +1,15 @@
 export type ActivitySource = "upload" | "intervals_icu" | "strava";
 
 /** What kind of training an activity is (backend `app/activities/kinds.py`). */
-export type ActivityType = "cycling" | "track_cycling" | "indoor_cycling" | "strength" | "other";
+export type ActivityType =
+  | "cycling"
+  | "track_cycling"
+  | "indoor_cycling"
+  | "running"
+  | "trail_running"
+  | "treadmill"
+  | "strength"
+  | "other";
 
 export interface Activity {
   id: string;

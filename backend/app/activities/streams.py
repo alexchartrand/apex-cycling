@@ -23,6 +23,10 @@ _TYPECODE_BY_CHANNEL = {
     "cadence": "f",
     "speed_mps": "f",
     "altitude_m": "f",
+    "stride_length_m": "f",
+    "vertical_oscillation_mm": "f",
+    "ground_contact_ms": "f",
+    "vertical_ratio_pct": "f",
 }
 CHANNELS = tuple(_TYPECODE_BY_CHANNEL)
 

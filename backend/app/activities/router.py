@@ -14,8 +14,10 @@ from app.activities.schemas import (
     ActivityRead,
     ActivityStreamsRead,
     ActivityUpdate,
+    BestEffortPoint,
     PowerCurvePoint,
     PowerProfile,
+    RunningProfile,
     SessionLinkWrite,
     SessionSuggestion,
     TrainingLoadRead,
@@ -159,6 +161,7 @@ async def update_activity(
         if payload.activity_type is not None:
             activity.activity_type = payload.activity_type.value
         refresh_type(activity)
+        await metrics_service.rescore(db, activity)  # a run is scored by pace, a ride by power
     await db.commit()
     return (await _reads(db, [activity]))[0]
 
@@ -330,6 +333,31 @@ async def get_power_curve(
     exclusive), each with the activity that set it. Call twice to compare
     ranges."""
     return await metrics_service.best_power_curve(db, athlete, current_user, start=start, end=end)
+
+
+@analysis_router.get("/pace-curve", response_model=list[BestEffortPoint])
+async def get_pace_curve(
+    start: datetime | None = None,
+    end: datetime | None = None,
+    athlete: Athlete = Depends(require_athlete_access),
+    current_user: User = Depends(get_current_user),
+    db: AsyncSession = Depends(get_db),
+) -> list[BestEffortPoint]:
+    """Fastest run per standard distance over the range (`start` inclusive,
+    `end` exclusive), each with the run that set it."""
+    return await metrics_service.best_pace_curve(db, athlete, current_user, start=start, end=end)
+
+
+@analysis_router.get("/running-profile", response_model=RunningProfile)
+async def get_running_profile(
+    days: int = Query(default=90, ge=14, le=365),
+    athlete: Athlete = Depends(require_athlete_access),
+    current_user: User = Depends(get_current_user),
+    db: AsyncSession = Depends(get_db),
+) -> RunningProfile:
+    """Best efforts, critical speed, a threshold-pace suggestion and race
+    predictions from the last `days` days of runs."""
+    return await metrics_service.running_profile(db, athlete, current_user, days=days)
 
 
 @analysis_router.get("/power-profile", response_model=PowerProfile)

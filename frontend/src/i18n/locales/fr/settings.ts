@@ -22,7 +22,7 @@ export default {
     description: "L'application affiche les pages et les cartes des sports cochés et masque les autres. Votre journal, vos plans et votre forme incluent toujours tout.",
     guessed: "Pas encore choisis : ils sont devinés à partir de vos entraînements.",
     saved: "Sports enregistrés",
-    names: { track_cycling: "Cyclisme sur piste", cycling: "Vélo route et intérieur", strength: "Musculation" },
+    names: { track_cycling: "Cyclisme sur piste", cycling: "Vélo route et intérieur", running: "Course à pied", strength: "Musculation" },
   },
   profile: {
     title: "Profil",

@@ -6,7 +6,7 @@ from pydantic import BaseModel, Field, field_validator, model_validator
 
 from app.training.efforts import StartType
 
-Sport = Literal["cycling", "track_cycling"]  # = kinds.PLAN_SPORTS
+Sport = Literal["cycling", "track_cycling", "running"]  # = kinds.PLAN_SPORTS
 PhaseKind = Literal["base", "build", "peak", "taper", "race", "recovery", "transition"]
 Author = Literal["athlete", "coach", "ai"]
 PlanState = Literal["upcoming", "active", "finished"]

@@ -37,9 +37,9 @@ describe("guessSports", () => {
 
 describe("resolveSports", () => {
   it("prefers the athlete's choice and ignores unknown sports", () => {
-    expect(resolveSports(["cycling", "running"], () => new Set(SPORTS))).toEqual(new Set(["cycling"]));
+    expect(resolveSports(["cycling", "swimming"], () => new Set(SPORTS))).toEqual(new Set(["cycling"]));
     expect(resolveSports(null, () => new Set(["strength"] as const))).toEqual(new Set(["strength"]));
-    expect(resolveSports(["running"], () => new Set(["strength"] as const))).toEqual(new Set(["strength"]));
+    expect(resolveSports(["swimming"], () => new Set(["strength"] as const))).toEqual(new Set(["strength"]));
   });
 
   it("maps activity types to sports", () => {

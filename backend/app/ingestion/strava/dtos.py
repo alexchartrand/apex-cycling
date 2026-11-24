@@ -42,6 +42,15 @@ class RemoteStravaActivity:
     def is_ride(self) -> bool:
         return "ride" in (self.sport_type or "").lower()
 
+    @property
+    def is_run(self) -> bool:
+        return "run" in (self.sport_type or "").lower()
+
+    @property
+    def is_wanted(self) -> bool:
+        """Rides and runs (Run, TrailRun, VirtualRun)."""
+        return self.is_ride or self.is_run
+
 
 @dataclass(frozen=True)
 class StravaConnectionRecord:

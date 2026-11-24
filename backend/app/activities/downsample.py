@@ -5,7 +5,16 @@ from collections.abc import Sequence
 
 # Channels averaged over a bucket; the cumulative ones (time, distance,
 # altitude) are better represented by where the bucket ends.
-_AVERAGED = {"power_w", "heart_rate", "cadence", "speed_mps"}
+_AVERAGED = {
+    "power_w",
+    "heart_rate",
+    "cadence",
+    "speed_mps",
+    "stride_length_m",
+    "vertical_oscillation_mm",
+    "ground_contact_ms",
+    "vertical_ratio_pct",
+}
 
 
 def bucket_size(sample_count: int, max_points: int) -> int:

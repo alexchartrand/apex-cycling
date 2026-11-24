@@ -19,7 +19,7 @@ from sqlalchemy import delete, select, update
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.activities import streams
-from app.activities.models import Activity, ActivityPowerCurve, ActivityStream
+from app.activities.models import Activity, ActivityBestEffort, ActivityPowerCurve, ActivityStream
 from app.activities.storage import delete_originals_after_commit
 from app.aero.models import AeroTest
 from app.athletes.models import Athlete, AthleteClub, AthleteMetric, CoachAthlete
@@ -306,6 +306,14 @@ async def _add_activities(db: AsyncSession, athlete: Athlete, files: dict[str, s
         )
     )
     files["activity_power_curves.csv"] = _csv(ActivityPowerCurve, curves)
+    efforts = list(
+        await db.scalars(
+            select(ActivityBestEffort)
+            .where(ActivityBestEffort.activity_id.in_(activity_ids))
+            .order_by(ActivityBestEffort.activity_id, ActivityBestEffort.distance_key)
+        )
+    )
+    files["activity_best_efforts.csv"] = _csv(ActivityBestEffort, efforts)
     for stream in await db.scalars(select(ActivityStream).where(ActivityStream.activity_id.in_(activity_ids))):
         columns = {
             channel: streams.unpack(channel, blob)
@@ -382,6 +390,7 @@ async def delete_athlete(db: AsyncSession, athlete: Athlete) -> None:
         ),
     )
     await db.execute(delete(ActivityPowerCurve).where(ActivityPowerCurve.activity_id.in_(activity_ids)))
+    await db.execute(delete(ActivityBestEffort).where(ActivityBestEffort.activity_id.in_(activity_ids)))
     await db.execute(delete(ActivityStream).where(ActivityStream.activity_id.in_(activity_ids)))
     await db.execute(delete(Activity).where(Activity.athlete_id == athlete.id))
 

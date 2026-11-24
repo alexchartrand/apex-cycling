@@ -33,15 +33,24 @@ def parse(content: bytes) -> ParsedActivity:
                     moment = frame.get_value("timestamp", fallback=None)
                     if not isinstance(moment, datetime):
                         continue
+                    cadence = _number(frame, "cadence")
+                    fraction = _number(frame, "fractional_cadence")
+                    if cadence is not None and fraction is not None:
+                        cadence += fraction
+                    step_mm = _number(frame, "step_length")
                     samples.append(
                         Sample(
                             time=moment,
                             power_w=_number(frame, "power"),
                             heart_rate=_number(frame, "heart_rate"),
-                            cadence=_number(frame, "cadence"),
+                            cadence=cadence,
                             speed_mps=_number(frame, "enhanced_speed", "speed"),
                             distance_m=_number(frame, "distance"),
                             altitude_m=_number(frame, "enhanced_altitude", "altitude"),
+                            stride_length_m=step_mm / 1000 if step_mm is not None else None,
+                            vertical_oscillation_mm=_number(frame, "vertical_oscillation"),
+                            ground_contact_ms=_number(frame, "stance_time"),
+                            vertical_ratio_pct=_number(frame, "vertical_ratio"),
                         )
                     )
                 elif frame.name == "session":

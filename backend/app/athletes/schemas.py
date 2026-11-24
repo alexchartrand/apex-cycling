@@ -7,6 +7,7 @@ from pydantic import BaseModel, EmailStr, Field, computed_field, field_validator
 from app.activities.kinds import ATHLETE_SPORTS
 from app.athletes.categories import age_category
 from app.athletes.models import CoachAthleteStatus
+from app.athletes.service import METRIC_FIELDS
 
 Sex = Literal["female", "male"]
 
@@ -74,11 +75,14 @@ class AthleteMetricWrite(BaseModel):
     ftp_w: int | None = Field(default=None, gt=0, lt=2500)
     max_hr: int | None = Field(default=None, ge=80, le=250)
     resting_hr: int | None = Field(default=None, ge=20, le=150)
+    # Running threshold pace, seconds per km (2:00–15:00), and threshold heart rate.
+    threshold_pace_s_per_km: int | None = Field(default=None, ge=120, le=900)
+    lthr: int | None = Field(default=None, ge=80, le=230)
 
     @model_validator(mode="after")
     def _at_least_one_value(self) -> "AthleteMetricWrite":
-        if all(getattr(self, f) is None for f in ("weight_kg", "ftp_w", "max_hr", "resting_hr")):
-            raise ValueError("At least one of weight_kg, ftp_w, max_hr, resting_hr is required")
+        if all(getattr(self, f) is None for f in METRIC_FIELDS):
+            raise ValueError(f"At least one of {', '.join(METRIC_FIELDS)} is required")
         return self
 
 
@@ -89,6 +93,8 @@ class AthleteMetricRead(BaseModel):
     ftp_w: int | None
     max_hr: int | None
     resting_hr: int | None
+    threshold_pace_s_per_km: int | None = None
+    lthr: int | None = None
 
     model_config = {"from_attributes": True}
 
@@ -108,6 +114,8 @@ class CurrentMetricsRead(BaseModel):
     ftp_w: DatedValueRead | None
     max_hr: DatedValueRead | None
     resting_hr: DatedValueRead | None
+    threshold_pace_s_per_km: DatedValueRead | None = None
+    lthr: DatedValueRead | None = None
 
 
 class CoachLinkRead(BaseModel):

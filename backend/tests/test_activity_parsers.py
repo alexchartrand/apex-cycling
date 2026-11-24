@@ -38,6 +38,51 @@ def test_fit_channels_and_scaling():
     assert parsed.extra["format"] == "fit"
 
 
+def _run_records(count: int) -> list[dict]:
+    return [
+        {
+            "t": t,
+            "heart_rate": 150,
+            "cadence": 88,
+            "fractional_cadence": 0.5,
+            "speed": 3.5,
+            "distance": t * 3.5,
+            "step_length": 1190,
+            "vertical_oscillation": 82.5,
+            "stance_time": 245.0,
+            "vertical_ratio": 7.2,
+        }
+        for t in range(count)
+    ]
+
+
+def test_fit_run_cadence_is_steps_per_minute_and_dynamics_are_read():
+    parsed = parse_activity_file(build_fit(START, _run_records(5), sport=1))
+
+    assert parsed.sport == "running"
+    assert parsed.channels["cadence"] == [177.0] * 5  # (88 + 0.5) strides/min × 2
+    assert parsed.channels["stride_length_m"] == pytest.approx([1.19] * 5)
+    assert parsed.channels["vertical_oscillation_mm"] == pytest.approx([82.5] * 5)
+    assert parsed.channels["ground_contact_ms"] == pytest.approx([245.0] * 5)
+    assert parsed.channels["vertical_ratio_pct"] == pytest.approx([7.2] * 5)
+
+
+def test_run_cadence_already_in_steps_per_minute_is_kept():
+    records = [{**r, "cadence": 176, "fractional_cadence": None} for r in _run_records(5)]
+    parsed = parse_activity_file(build_fit(START, records, sport=1))
+    assert parsed.channels["cadence"] == [176.0] * 5
+
+
+def test_ride_cadence_is_never_doubled():
+    records = [{"t": t, "cadence": 60, "speed": 8.0} for t in range(5)]
+    assert parse_activity_file(build_fit(START, records)).channels["cadence"] == [60.0] * 5
+
+
+def test_fit_running_sub_sport():
+    assert parse_activity_file(build_fit(START, _run_records(5), sport=1, sub_sport=3)).sport == "running/trail"
+    assert parse_activity_file(build_fit(START, _run_records(5), sport=1, sub_sport=1)).sport == "running/treadmill"
+
+
 def test_fit_dropouts_are_gaps_not_zeros():
     records = _fit_records(4)
     records[2]["power"] = None

@@ -27,8 +27,17 @@ from tests.fit_builder import build_fit
         (("cycling", "VirtualRide"), ActivityType.INDOOR_CYCLING),  # Intervals.icu knows better than the file
         (("TrackRide",), ActivityType.TRACK_CYCLING),
         (("WeightTraining",), ActivityType.STRENGTH),
-        (("Run",), ActivityType.OTHER),
-        (("running", "track"), ActivityType.OTHER),  # a running track isn't a velodrome
+        (("Run",), ActivityType.RUNNING),
+        (("running", "track"), ActivityType.RUNNING),  # a running track isn't a velodrome
+        (("running", "road"), ActivityType.RUNNING),  # "road" is a sub-sport of both
+        (("running", "trail"), ActivityType.TRAIL_RUNNING),
+        (("running", "treadmill"), ActivityType.TREADMILL),
+        (("running/indoor_running",), ActivityType.TREADMILL),
+        (("running", "virtual_activity"), ActivityType.TREADMILL),  # a Zwift run
+        (("TrailRun",), ActivityType.TRAIL_RUNNING),
+        (("VirtualRun",), ActivityType.TREADMILL),
+        (("Running",), ActivityType.RUNNING),  # TCX
+        (("running", "Run"), ActivityType.RUNNING),
         ((None,), ActivityType.CYCLING),
         (("generic",), ActivityType.CYCLING),
         ((), ActivityType.CYCLING),

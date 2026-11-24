@@ -113,6 +113,9 @@
   --color-type-track_cycling: var(--chart-1);
   --color-type-cycling: var(--chart-4);
   --color-type-indoor_cycling: var(--chart-5);
+  --color-type-running: var(--chart-2);
+  --color-type-trail_running: color-mix(in srgb, var(--chart-2) 55%, var(--chart-3));
+  --color-type-treadmill: color-mix(in srgb, var(--chart-2) 55%, var(--chart-5));
   --color-type-strength: var(--chart-3);
   --color-type-other: var(--chart-6);
   /* Training plan phases (`features/trainingPlans/phases.ts`). */
@@ -191,6 +194,9 @@
   --color-type-track_cycling: var(--chart-1);
   --color-type-cycling: var(--chart-4);
   --color-type-indoor_cycling: var(--chart-5);
+  --color-type-running: var(--chart-2);
+  --color-type-trail_running: color-mix(in srgb, var(--chart-2) 55%, var(--chart-3));
+  --color-type-treadmill: color-mix(in srgb, var(--chart-2) 55%, var(--chart-5));
   --color-type-strength: var(--chart-3);
   --color-type-other: var(--chart-6);
   /* Training plan phases (`features/trainingPlans/phases.ts`). */

@@ -32,19 +32,22 @@ def _point(trackpoint) -> Sample | None:
         elif name == "HeartRateBpm":
             values["hr"] = next((_float(v) for v in child if _local(v.tag) == "Value"), None)
         elif name == "Extensions":
-            # Garmin's activity extension (TPX): Speed in m/s, Watts.
+            # Garmin's activity extension (TPX): Speed in m/s, Watts, and a
+            # run's cadence (per leg; `build_activity` makes it steps/min).
             for extension in child.iter():
                 if _local(extension.tag) == "Speed":
                     values["speed"] = _float(extension)
                 elif _local(extension.tag) == "Watts":
                     values["watts"] = _float(extension)
+                elif _local(extension.tag) == "RunCadence":
+                    values["run_cadence"] = _float(extension)
     if moment is None:
         return None
     return Sample(
         time=moment,
         power_w=values.get("watts"),
         heart_rate=values.get("hr"),
-        cadence=values.get("Cadence"),
+        cadence=values.get("Cadence") if values.get("Cadence") is not None else values.get("run_cadence"),
         speed_mps=values.get("speed"),
         distance_m=values.get("DistanceMeters"),
         altitude_m=values.get("AltitudeMeters"),

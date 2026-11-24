@@ -94,8 +94,13 @@ class Activity(UUIDPrimaryKeyMixin, TimestampMixin, Base):
     avg_power_w: Mapped[float | None] = mapped_column(Float, nullable=True)
     max_power_w: Mapped[float | None] = mapped_column(Float, nullable=True)
     normalized_power_w: Mapped[float | None] = mapped_column(Float, nullable=True)
-    # Power-based training stress: needs the rider's FTP on that day, so it is
-    # refreshed whenever their FTP history changes (metrics_service.refresh_tss).
+    # Running: normalized graded speed and the average grade-adjusted speed
+    # (app/analysis/running.py), kept so rTSS can be re-derived without the streams.
+    ngp_mps: Mapped[float | None] = mapped_column(Float, nullable=True)
+    avg_gap_mps: Mapped[float | None] = mapped_column(Float, nullable=True)
+    # Training stress: power-based for a ride (needs the FTP that day), pace- or
+    # heart-rate-based for a run (threshold pace / LTHR), so it is refreshed
+    # whenever those histories change (metrics_service.refresh_tss).
     tss: Mapped[float | None] = mapped_column(Float, nullable=True)
     avg_heart_rate: Mapped[float | None] = mapped_column(Float, nullable=True)
     max_heart_rate: Mapped[float | None] = mapped_column(Float, nullable=True)
@@ -128,6 +133,11 @@ class ActivityStream(Base):
     speed_mps: Mapped[bytes | None] = mapped_column(LargeBinary, nullable=True)
     distance_m: Mapped[bytes | None] = mapped_column(LargeBinary, nullable=True)
     altitude_m: Mapped[bytes | None] = mapped_column(LargeBinary, nullable=True)
+    # Running dynamics.
+    stride_length_m: Mapped[bytes | None] = mapped_column(LargeBinary, nullable=True)
+    vertical_oscillation_mm: Mapped[bytes | None] = mapped_column(LargeBinary, nullable=True)
+    ground_contact_ms: Mapped[bytes | None] = mapped_column(LargeBinary, nullable=True)
+    vertical_ratio_pct: Mapped[bytes | None] = mapped_column(LargeBinary, nullable=True)
 
 
 class ActivityPowerCurve(Base):
@@ -139,3 +149,15 @@ class ActivityPowerCurve(Base):
     activity_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("activities.id"), primary_key=True)
     duration_s: Mapped[int] = mapped_column(Integer, primary_key=True)
     power_w: Mapped[float] = mapped_column(Float)
+
+
+class ActivityBestEffort(Base):
+    """The fastest time the activity covers each standard running distance in
+    (`running.RUNNING_DISTANCES` keys). Computed for every recording with a
+    distance; only runs are ever read (`kinds.RUNNING_TYPES`)."""
+
+    __tablename__ = "activity_best_efforts"
+
+    activity_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("activities.id"), primary_key=True)
+    distance_key: Mapped[str] = mapped_column(String(16), primary_key=True)
+    time_s: Mapped[float] = mapped_column(Float)

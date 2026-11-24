@@ -1,4 +1,4 @@
-import { Bike, Dumbbell, Gauge, type LucideIcon } from "lucide-react";
+import { Bike, Dumbbell, Footprints, Gauge, type LucideIcon } from "lucide-react";
 import type { ActivityType } from "../activities/types";
 
 /**
@@ -11,7 +11,7 @@ import type { ActivityType } from "../activities/types";
  * Adding a sport (running): add it to `kinds.ATHLETE_SPORTS` and here, with
  * its activity types, the pages and cards only it needs, and its intensity.
  */
-export type Sport = "track_cycling" | "cycling" | "strength";
+export type Sport = "track_cycling" | "cycling" | "running" | "strength";
 
 /** Pages only some sports need (keys of `NAV_ITEMS`). */
 export type SportPage = "records" | "power" | "aero" | "equipment" | "tools";
@@ -47,6 +47,14 @@ export const SPORT_DEFS: Record<Sport, SportDef> = {
     homeCards: [],
     intensity: "power",
   },
+  running: {
+    key: "running",
+    icon: Footprints,
+    activityTypes: ["running", "trail_running", "treadmill"],
+    pages: [],
+    homeCards: [],
+    intensity: "pace",
+  },
   strength: {
     key: "strength",
     icon: Dumbbell,
@@ -58,7 +66,7 @@ export const SPORT_DEFS: Record<Sport, SportDef> = {
 };
 
 /** In the order settings list them (the backend stores them in this order too). */
-export const SPORTS: readonly Sport[] = ["track_cycling", "cycling", "strength"];
+export const SPORTS: readonly Sport[] = ["track_cycling", "cycling", "running", "strength"];
 
 const GATED_PAGES = new Set<string>(SPORTS.flatMap((sport) => SPORT_DEFS[sport].pages));
 

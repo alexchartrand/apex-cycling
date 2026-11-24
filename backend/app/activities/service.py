@@ -13,8 +13,8 @@ from sqlalchemy.sql import Select
 from app.activities import storage, streams
 from app.activities.fusion_service import auto_link_activity
 from app.activities.kinds import classify, source_sport
-from app.activities.metrics_service import apply_power_metrics, visible_conditions
-from app.activities.models import Activity, ActivityPowerCurve, ActivitySource, ActivityStream
+from app.activities.metrics_service import apply_recording_metrics, visible_conditions
+from app.activities.models import Activity, ActivityBestEffort, ActivityPowerCurve, ActivitySource, ActivityStream
 from app.activities.parsers import ActivityParseError, ParsedActivity, parse_activity_file
 from app.activities.storage import delete_originals_after_commit
 from app.activities.summary import summarize
@@ -69,6 +69,7 @@ async def delete_activities(db: AsyncSession, activities: list[Activity]) -> Non
     # A plan answered by the ride stays done, just without its recording.
     await db.execute(update(PlannedSession).where(PlannedSession.activity_id.in_(ids)).values(activity_id=None))
     await db.execute(delete(ActivityPowerCurve).where(ActivityPowerCurve.activity_id.in_(ids)))
+    await db.execute(delete(ActivityBestEffort).where(ActivityBestEffort.activity_id.in_(ids)))
     await db.execute(delete(ActivityStream).where(ActivityStream.activity_id.in_(ids)))
     await db.execute(delete(Activity).where(Activity.id.in_(ids)))
 
@@ -189,8 +190,7 @@ async def import_activity_file(
     if answered_plans:  # plans that the Strava copy answered now point at this one
         await db.execute(update(PlannedSession).where(PlannedSession.id.in_(answered_plans)).values(activity_id=activity.id))
     activity.file_path = await asyncio.to_thread(storage.save_original, athlete_id, sha256, file_format, content)
-    if "power_w" in parsed.channels:
-        await apply_power_metrics(db, activity, parsed.time_s, parsed.channels["power_w"])
+    await apply_recording_metrics(db, activity, parsed.time_s, parsed.channels)
     await auto_link_activity(db, activity)
     return ImportOutcome("created", activity)
 
@@ -226,8 +226,7 @@ async def import_parsed_activity(
         if winner is None:
             raise RuntimeError("activity insert hit a unique index but the conflicting row is gone")
         return ImportOutcome("duplicate", winner)
-    if "power_w" in parsed.channels:
-        await apply_power_metrics(db, activity, parsed.time_s, parsed.channels["power_w"])
+    await apply_recording_metrics(db, activity, parsed.time_s, parsed.channels)
     await auto_link_activity(db, activity)
     return ImportOutcome("created", activity)
 

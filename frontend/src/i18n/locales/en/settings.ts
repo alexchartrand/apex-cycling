@@ -19,7 +19,7 @@ export default {
     description: "The app shows the pages and cards of the sports you tick, and leaves out the others. Your log, plans and fitness always include everything.",
     guessed: "Not chosen yet: these are guessed from your training.",
     saved: "Sports saved",
-    names: { track_cycling: "Track cycling", cycling: "Road & indoor cycling", strength: "Strength / gym" },
+    names: { track_cycling: "Track cycling", cycling: "Road & indoor cycling", running: "Running", strength: "Strength / gym" },
   },
   profile: {
     title: "Profile",

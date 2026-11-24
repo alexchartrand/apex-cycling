@@ -297,7 +297,7 @@ async def test_recompute_rebuilds_from_the_stored_stream(client, db_session):
         original = activity.normalized_power_w
         activity.normalized_power_w = 1.0
         await session.execute(ActivityPowerCurve.__table__.delete())
-        assert await metrics_service.rebuild_power_metrics(session, activity)
+        assert await metrics_service.rebuild_metrics(session, activity)
         await session.commit()
         assert activity.normalized_power_w == pytest.approx(original)
         assert len((await session.scalars(select(ActivityPowerCurve))).all()) > 20

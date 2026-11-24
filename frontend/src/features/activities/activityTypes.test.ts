@@ -86,6 +86,6 @@ describe("typeFeatures", () => {
   });
 
   it("falls back to everything for a type newer than this build", () => {
-    expect(typeFeatures("running" as never)).toBe(typeFeatures("other"));
+    expect(typeFeatures("swimming" as never)).toBe(typeFeatures("other"));
   });
 });
