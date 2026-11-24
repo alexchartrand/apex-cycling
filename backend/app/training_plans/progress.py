@@ -16,7 +16,7 @@ from pydantic import TypeAdapter
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.activities.metrics_service import _ftp_on, _metric_rows, _session_seconds, visible_conditions
+from app.activities.metrics_service import _metric_rows, _session_seconds, thresholds_on, visible_conditions
 from app.activities.models import Activity
 from app.analysis import metrics
 from app.athletes.models import Athlete
@@ -122,8 +122,8 @@ async def session_facts(
     for session in sessions:
         planned_s = planned_tss = None
         if session.workout:
-            estimate = structure.estimate(
-                _ITEMS.validate_python(session.workout), ftp_w=_ftp_on(rows, session.planned_date)
+            estimate = structure.estimate_with(
+                _ITEMS.validate_python(session.workout), session.sport, thresholds_on(rows, session.planned_date)
             )
             planned_s, planned_tss = estimate.duration_s, estimate.tss
         done_s = done_tss = None

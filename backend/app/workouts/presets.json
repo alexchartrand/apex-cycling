@@ -1363,5 +1363,941 @@
         "rpe": 2
       }
     ]
+  },
+  {
+    "key": "run-easy",
+    "sport": "running",
+    "name": {
+      "en": "Easy run",
+      "fr": "Footing"
+    },
+    "description": {
+      "en": "The bread and butter: conversational pace, nose breathing if you can.",
+      "fr": "La base : allure de conversation, respiration par le nez si possible."
+    },
+    "tags": {
+      "en": [
+        "running",
+        "easy",
+        "aerobic"
+      ],
+      "fr": [
+        "course",
+        "facile",
+        "aérobie"
+      ]
+    },
+    "steps": [
+      {
+        "kind": "work",
+        "duration_s": 2700,
+        "label": {
+          "en": "Easy",
+          "fr": "Facile"
+        },
+        "pace": {
+          "unit": "threshold_pct",
+          "low": 72,
+          "high": 80
+        },
+        "rpe": 3
+      }
+    ]
+  },
+  {
+    "key": "run-recovery",
+    "sport": "running",
+    "name": {
+      "en": "Recovery run",
+      "fr": "Footing de récupération"
+    },
+    "description": {
+      "en": "Very easy, short, the day after a hard session. Slower than you think.",
+      "fr": "Très facile et court, le lendemain d'une séance dure. Plus lent que vous ne le pensez."
+    },
+    "tags": {
+      "en": [
+        "running",
+        "recovery"
+      ],
+      "fr": [
+        "course",
+        "récupération"
+      ]
+    },
+    "steps": [
+      {
+        "kind": "recovery",
+        "duration_s": 1800,
+        "label": {
+          "en": "Very easy",
+          "fr": "Très facile"
+        },
+        "pace": {
+          "unit": "threshold_pct",
+          "low": 65,
+          "high": 72
+        },
+        "rpe": 2
+      }
+    ]
+  },
+  {
+    "key": "run-long",
+    "sport": "running",
+    "name": {
+      "en": "Long run",
+      "fr": "Sortie longue"
+    },
+    "description": {
+      "en": "Endurance: steady and easy, finish feeling you could go on. Take water and fuel past 75 min.",
+      "fr": "Endurance : régulier et facile, finir avec de la marge. Eau et ravitaillement au-delà de 75 min."
+    },
+    "tags": {
+      "en": [
+        "running",
+        "endurance",
+        "long"
+      ],
+      "fr": [
+        "course",
+        "endurance",
+        "longue"
+      ]
+    },
+    "steps": [
+      {
+        "kind": "warmup",
+        "duration_s": 600,
+        "label": {
+          "en": "Warm-up",
+          "fr": "Échauffement"
+        },
+        "pace": {
+          "unit": "threshold_pct",
+          "low": 70,
+          "high": 78
+        },
+        "rpe": 3
+      },
+      {
+        "kind": "work",
+        "duration_s": 5400,
+        "label": {
+          "en": "Steady",
+          "fr": "Régulier"
+        },
+        "pace": {
+          "unit": "threshold_pct",
+          "low": 75,
+          "high": 82
+        },
+        "rpe": 4
+      },
+      {
+        "kind": "cooldown",
+        "duration_s": 300,
+        "label": {
+          "en": "Cool-down",
+          "fr": "Retour au calme"
+        },
+        "pace": {
+          "unit": "threshold_pct",
+          "low": 65,
+          "high": 75
+        },
+        "rpe": 2
+      }
+    ]
+  },
+  {
+    "key": "run-progression",
+    "sport": "running",
+    "name": {
+      "en": "Progression run",
+      "fr": "Footing progressif"
+    },
+    "description": {
+      "en": "Start easy and finish at tempo: three blocks, each a little faster.",
+      "fr": "Partir facile et finir au tempo : trois blocs, chacun un peu plus rapide."
+    },
+    "tags": {
+      "en": [
+        "running",
+        "progression",
+        "tempo"
+      ],
+      "fr": [
+        "course",
+        "progressif",
+        "tempo"
+      ]
+    },
+    "steps": [
+      {
+        "kind": "work",
+        "duration_s": 1200,
+        "label": {
+          "en": "Easy",
+          "fr": "Facile"
+        },
+        "pace": {
+          "unit": "threshold_pct",
+          "low": 75,
+          "high": 80
+        },
+        "rpe": 3
+      },
+      {
+        "kind": "work",
+        "duration_s": 900,
+        "label": {
+          "en": "Steady",
+          "fr": "Soutenu"
+        },
+        "pace": {
+          "unit": "threshold_pct",
+          "low": 84,
+          "high": 88
+        },
+        "rpe": 5
+      },
+      {
+        "kind": "work",
+        "duration_s": 600,
+        "label": {
+          "en": "Tempo",
+          "fr": "Tempo"
+        },
+        "pace": {
+          "unit": "threshold_pct",
+          "low": 92,
+          "high": 96
+        },
+        "rpe": 7
+      },
+      {
+        "kind": "cooldown",
+        "duration_s": 300,
+        "label": {
+          "en": "Cool-down",
+          "fr": "Retour au calme"
+        },
+        "pace": {
+          "unit": "threshold_pct",
+          "low": 65,
+          "high": 75
+        },
+        "rpe": 2
+      }
+    ]
+  },
+  {
+    "key": "run-tempo-20",
+    "sport": "running",
+    "name": {
+      "en": "Tempo 20 min",
+      "fr": "Tempo 20 min"
+    },
+    "description": {
+      "en": "Comfortably hard: 20 min a little slower than threshold, controlled breathing.",
+      "fr": "Difficile mais confortable : 20 min un peu sous le seuil, respiration contrôlée."
+    },
+    "tags": {
+      "en": [
+        "running",
+        "tempo",
+        "threshold"
+      ],
+      "fr": [
+        "course",
+        "tempo",
+        "seuil"
+      ]
+    },
+    "steps": [
+      {
+        "kind": "warmup",
+        "duration_s": 900,
+        "label": {
+          "en": "Warm-up",
+          "fr": "Échauffement"
+        },
+        "pace": {
+          "unit": "threshold_pct",
+          "low": 70,
+          "high": 78
+        },
+        "rpe": 3
+      },
+      {
+        "kind": "work",
+        "duration_s": 1200,
+        "label": {
+          "en": "Tempo",
+          "fr": "Tempo"
+        },
+        "pace": {
+          "unit": "threshold_pct",
+          "low": 90,
+          "high": 95
+        },
+        "rpe": 7
+      },
+      {
+        "kind": "cooldown",
+        "duration_s": 600,
+        "label": {
+          "en": "Cool-down",
+          "fr": "Retour au calme"
+        },
+        "pace": {
+          "unit": "threshold_pct",
+          "low": 65,
+          "high": 75
+        },
+        "rpe": 2
+      }
+    ]
+  },
+  {
+    "key": "run-cruise-5x1k",
+    "sport": "running",
+    "name": {
+      "en": "Cruise intervals 5 × 1 km",
+      "fr": "Intervalles au seuil 5 × 1 km"
+    },
+    "description": {
+      "en": "Threshold in pieces: five 1 km at threshold pace with a short jog between.",
+      "fr": "Le seuil en morceaux : cinq 1 km à l'allure seuil, courte récupération trottinée."
+    },
+    "tags": {
+      "en": [
+        "running",
+        "threshold",
+        "intervals"
+      ],
+      "fr": [
+        "course",
+        "seuil",
+        "intervalles"
+      ]
+    },
+    "steps": [
+      {
+        "kind": "warmup",
+        "duration_s": 900,
+        "label": {
+          "en": "Warm-up",
+          "fr": "Échauffement"
+        },
+        "pace": {
+          "unit": "threshold_pct",
+          "low": 70,
+          "high": 78
+        },
+        "rpe": 3
+      },
+      {
+        "type": "repeat",
+        "count": 5,
+        "steps": [
+          {
+            "distance_m": 1000,
+            "label": {
+              "en": "1 km at threshold",
+              "fr": "1 km au seuil"
+            },
+            "pace": {
+              "unit": "threshold_pct",
+              "low": 99,
+              "high": 103
+            },
+            "rpe": 8
+          },
+          {
+            "kind": "recovery",
+            "duration_s": 60,
+            "label": {
+              "en": "Easy jog",
+              "fr": "Footing léger"
+            },
+            "pace": {
+              "unit": "threshold_pct",
+              "low": 65,
+              "high": 75
+            },
+            "rpe": 2
+          }
+        ]
+      },
+      {
+        "kind": "cooldown",
+        "duration_s": 600,
+        "label": {
+          "en": "Cool-down",
+          "fr": "Retour au calme"
+        },
+        "pace": {
+          "unit": "threshold_pct",
+          "low": 65,
+          "high": 75
+        },
+        "rpe": 2
+      }
+    ]
+  },
+  {
+    "key": "run-threshold-2x15",
+    "sport": "running",
+    "name": {
+      "en": "Threshold 2 × 15 min",
+      "fr": "Seuil 2 × 15 min"
+    },
+    "description": {
+      "en": "Two long blocks at threshold pace. Even splits: the second should match the first.",
+      "fr": "Deux longs blocs à l'allure seuil. Allure régulière : le second égale le premier."
+    },
+    "tags": {
+      "en": [
+        "running",
+        "threshold"
+      ],
+      "fr": [
+        "course",
+        "seuil"
+      ]
+    },
+    "steps": [
+      {
+        "kind": "warmup",
+        "duration_s": 900,
+        "label": {
+          "en": "Warm-up",
+          "fr": "Échauffement"
+        },
+        "pace": {
+          "unit": "threshold_pct",
+          "low": 70,
+          "high": 78
+        },
+        "rpe": 3
+      },
+      {
+        "type": "repeat",
+        "count": 2,
+        "steps": [
+          {
+            "duration_s": 900,
+            "label": {
+              "en": "Threshold",
+              "fr": "Seuil"
+            },
+            "pace": {
+              "unit": "threshold_pct",
+              "low": 98,
+              "high": 102
+            },
+            "rpe": 8
+          },
+          {
+            "kind": "recovery",
+            "duration_s": 180,
+            "label": {
+              "en": "Easy jog",
+              "fr": "Footing léger"
+            },
+            "pace": {
+              "unit": "threshold_pct",
+              "low": 65,
+              "high": 75
+            },
+            "rpe": 2
+          }
+        ]
+      },
+      {
+        "kind": "cooldown",
+        "duration_s": 600,
+        "label": {
+          "en": "Cool-down",
+          "fr": "Retour au calme"
+        },
+        "pace": {
+          "unit": "threshold_pct",
+          "low": 65,
+          "high": 75
+        },
+        "rpe": 2
+      }
+    ]
+  },
+  {
+    "key": "run-vo2-6x800",
+    "sport": "running",
+    "name": {
+      "en": "VO₂max 6 × 800 m",
+      "fr": "VO₂max 6 × 800 m"
+    },
+    "description": {
+      "en": "Around 5 km race pace or a little faster, equal-time jog recovery.",
+      "fr": "Autour de l'allure 5 km ou un peu plus vite, récupération trottinée de même durée."
+    },
+    "tags": {
+      "en": [
+        "running",
+        "vo2max",
+        "intervals"
+      ],
+      "fr": [
+        "course",
+        "vo2max",
+        "intervalles"
+      ]
+    },
+    "steps": [
+      {
+        "kind": "warmup",
+        "duration_s": 900,
+        "label": {
+          "en": "Warm-up",
+          "fr": "Échauffement"
+        },
+        "pace": {
+          "unit": "threshold_pct",
+          "low": 70,
+          "high": 78
+        },
+        "rpe": 3
+      },
+      {
+        "type": "repeat",
+        "count": 4,
+        "steps": [
+          {
+            "duration_s": 20,
+            "label": {
+              "en": "Stride",
+              "fr": "Accélération"
+            },
+            "pace": {
+              "unit": "threshold_pct",
+              "low": 112,
+              "high": 120
+            },
+            "rpe": 7,
+            "notes": {
+              "en": "Smooth and tall, quick feet, not a sprint.",
+              "fr": "Fluide et grand, pieds rapides, pas un sprint."
+            }
+          },
+          {
+            "kind": "recovery",
+            "duration_s": 60,
+            "label": {
+              "en": "Walk / jog back",
+              "fr": "Marche / trot retour"
+            },
+            "pace": {
+              "unit": "threshold_pct",
+              "low": 65,
+              "high": 75
+            },
+            "rpe": 2
+          }
+        ]
+      },
+      {
+        "type": "repeat",
+        "count": 6,
+        "steps": [
+          {
+            "distance_m": 800,
+            "label": {
+              "en": "800 m hard",
+              "fr": "800 m vite"
+            },
+            "pace": {
+              "unit": "threshold_pct",
+              "low": 108,
+              "high": 112
+            },
+            "rpe": 9
+          },
+          {
+            "kind": "recovery",
+            "duration_s": 150,
+            "label": {
+              "en": "Easy jog",
+              "fr": "Footing léger"
+            },
+            "pace": {
+              "unit": "threshold_pct",
+              "low": 65,
+              "high": 75
+            },
+            "rpe": 2
+          }
+        ]
+      },
+      {
+        "kind": "cooldown",
+        "duration_s": 600,
+        "label": {
+          "en": "Cool-down",
+          "fr": "Retour au calme"
+        },
+        "pace": {
+          "unit": "threshold_pct",
+          "low": 65,
+          "high": 75
+        },
+        "rpe": 2
+      }
+    ]
+  },
+  {
+    "key": "run-hills-8x60",
+    "sport": "running",
+    "name": {
+      "en": "Hill repeats 8 × 60 s",
+      "fr": "Côtes 8 × 60 s"
+    },
+    "description": {
+      "en": "Strength and power on a 5–8 % hill: hard up, jog back down. Effort, not pace.",
+      "fr": "Force et puissance sur une côte de 5 à 8 % : vite en montée, retour en trottinant. À l'effort, pas à l'allure."
+    },
+    "tags": {
+      "en": [
+        "running",
+        "hills",
+        "strength"
+      ],
+      "fr": [
+        "course",
+        "côtes",
+        "force"
+      ]
+    },
+    "steps": [
+      {
+        "kind": "warmup",
+        "duration_s": 900,
+        "label": {
+          "en": "Warm-up",
+          "fr": "Échauffement"
+        },
+        "pace": {
+          "unit": "threshold_pct",
+          "low": 70,
+          "high": 78
+        },
+        "rpe": 3
+      },
+      {
+        "type": "repeat",
+        "count": 8,
+        "steps": [
+          {
+            "duration_s": 60,
+            "label": {
+              "en": "Uphill, hard",
+              "fr": "Montée, fort"
+            },
+            "rpe": 9,
+            "notes": {
+              "en": "Drive the knees and arms, stay tall.",
+              "fr": "Monter les genoux, bras actifs, rester grand."
+            }
+          },
+          {
+            "kind": "recovery",
+            "duration_s": 120,
+            "label": {
+              "en": "Jog down",
+              "fr": "Descente en trottinant"
+            },
+            "rpe": 2
+          }
+        ]
+      },
+      {
+        "kind": "cooldown",
+        "duration_s": 600,
+        "label": {
+          "en": "Cool-down",
+          "fr": "Retour au calme"
+        },
+        "pace": {
+          "unit": "threshold_pct",
+          "low": 65,
+          "high": 75
+        },
+        "rpe": 2
+      }
+    ]
+  },
+  {
+    "key": "run-strides",
+    "sport": "running",
+    "name": {
+      "en": "Easy run with strides",
+      "fr": "Footing et accélérations"
+    },
+    "description": {
+      "en": "An easy run finished with six relaxed strides for form and leg speed.",
+      "fr": "Un footing terminé par six accélérations relâchées pour la foulée et la vitesse."
+    },
+    "tags": {
+      "en": [
+        "running",
+        "easy",
+        "strides"
+      ],
+      "fr": [
+        "course",
+        "facile",
+        "accélérations"
+      ]
+    },
+    "steps": [
+      {
+        "kind": "work",
+        "duration_s": 2100,
+        "label": {
+          "en": "Easy",
+          "fr": "Facile"
+        },
+        "pace": {
+          "unit": "threshold_pct",
+          "low": 72,
+          "high": 80
+        },
+        "rpe": 3
+      },
+      {
+        "type": "repeat",
+        "count": 6,
+        "steps": [
+          {
+            "duration_s": 20,
+            "label": {
+              "en": "Stride",
+              "fr": "Accélération"
+            },
+            "pace": {
+              "unit": "threshold_pct",
+              "low": 112,
+              "high": 120
+            },
+            "rpe": 7,
+            "notes": {
+              "en": "Smooth and tall, quick feet, not a sprint.",
+              "fr": "Fluide et grand, pieds rapides, pas un sprint."
+            }
+          },
+          {
+            "kind": "recovery",
+            "duration_s": 60,
+            "label": {
+              "en": "Walk / jog back",
+              "fr": "Marche / trot retour"
+            },
+            "pace": {
+              "unit": "threshold_pct",
+              "low": 65,
+              "high": 75
+            },
+            "rpe": 2
+          }
+        ]
+      },
+      {
+        "kind": "cooldown",
+        "duration_s": 300,
+        "label": {
+          "en": "Cool-down",
+          "fr": "Retour au calme"
+        },
+        "pace": {
+          "unit": "threshold_pct",
+          "low": 65,
+          "high": 75
+        },
+        "rpe": 2
+      }
+    ]
+  },
+  {
+    "key": "run-fartlek",
+    "sport": "running",
+    "name": {
+      "en": "Fartlek 10 × 1 min",
+      "fr": "Fartlek 10 × 1 min"
+    },
+    "description": {
+      "en": "Speed play: one minute on, one minute easy, by feel.",
+      "fr": "Jeu d'allure : une minute vite, une minute facile, aux sensations."
+    },
+    "tags": {
+      "en": [
+        "running",
+        "fartlek"
+      ],
+      "fr": [
+        "course",
+        "fartlek"
+      ]
+    },
+    "steps": [
+      {
+        "kind": "warmup",
+        "duration_s": 900,
+        "label": {
+          "en": "Warm-up",
+          "fr": "Échauffement"
+        },
+        "pace": {
+          "unit": "threshold_pct",
+          "low": 70,
+          "high": 78
+        },
+        "rpe": 3
+      },
+      {
+        "type": "repeat",
+        "count": 10,
+        "steps": [
+          {
+            "duration_s": 60,
+            "label": {
+              "en": "On",
+              "fr": "Vite"
+            },
+            "pace": {
+              "unit": "threshold_pct",
+              "low": 103,
+              "high": 110
+            },
+            "rpe": 8
+          },
+          {
+            "kind": "recovery",
+            "duration_s": 60,
+            "label": {
+              "en": "Easy",
+              "fr": "Facile"
+            },
+            "pace": {
+              "unit": "threshold_pct",
+              "low": 65,
+              "high": 75
+            },
+            "rpe": 2
+          }
+        ]
+      },
+      {
+        "kind": "cooldown",
+        "duration_s": 600,
+        "label": {
+          "en": "Cool-down",
+          "fr": "Retour au calme"
+        },
+        "pace": {
+          "unit": "threshold_pct",
+          "low": 65,
+          "high": 75
+        },
+        "rpe": 2
+      }
+    ]
+  },
+  {
+    "key": "run-hm-pace",
+    "sport": "running",
+    "name": {
+      "en": "Half-marathon pace 3 × 3 km",
+      "fr": "Allure semi-marathon 3 × 3 km"
+    },
+    "description": {
+      "en": "Race-specific: three 3 km at goal half-marathon pace (about 95 % of threshold).",
+      "fr": "Spécifique course : trois 3 km à l'allure semi visée (environ 95 % du seuil)."
+    },
+    "tags": {
+      "en": [
+        "running",
+        "race pace",
+        "half marathon"
+      ],
+      "fr": [
+        "course",
+        "allure course",
+        "semi-marathon"
+      ]
+    },
+    "steps": [
+      {
+        "kind": "warmup",
+        "duration_s": 900,
+        "label": {
+          "en": "Warm-up",
+          "fr": "Échauffement"
+        },
+        "pace": {
+          "unit": "threshold_pct",
+          "low": 70,
+          "high": 78
+        },
+        "rpe": 3
+      },
+      {
+        "type": "repeat",
+        "count": 3,
+        "steps": [
+          {
+            "distance_m": 3000,
+            "label": {
+              "en": "3 km at half pace",
+              "fr": "3 km allure semi"
+            },
+            "pace": {
+              "unit": "threshold_pct",
+              "low": 94,
+              "high": 97
+            },
+            "rpe": 7
+          },
+          {
+            "kind": "recovery",
+            "duration_s": 120,
+            "label": {
+              "en": "Easy jog",
+              "fr": "Footing léger"
+            },
+            "pace": {
+              "unit": "threshold_pct",
+              "low": 65,
+              "high": 75
+            },
+            "rpe": 2
+          }
+        ]
+      },
+      {
+        "kind": "cooldown",
+        "duration_s": 600,
+        "label": {
+          "en": "Cool-down",
+          "fr": "Retour au calme"
+        },
+        "pace": {
+          "unit": "threshold_pct",
+          "low": 65,
+          "high": 75
+        },
+        "rpe": 2
+      }
+    ]
   }
 ]

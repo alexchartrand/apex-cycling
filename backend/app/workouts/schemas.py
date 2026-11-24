@@ -45,6 +45,75 @@ class PowerTarget(BaseModel):
         return self.low if self.high is None else (self.low + self.high) / 2
 
 
+class PaceTarget(BaseModel):
+    """A running pace: a single value (`high` null) or a range, in % of
+    threshold *speed* (`threshold_pct`: 105 is faster than threshold) or in
+    seconds per km (`s_per_km`: `low` is the faster end, so 270–280 is
+    4:30–4:40/km)."""
+
+    unit: Literal["threshold_pct", "s_per_km"]
+    low: float = Field(gt=0, le=900)
+    high: float | None = Field(default=None, gt=0, le=900)
+
+    @model_validator(mode="after")
+    def _check(self) -> "PaceTarget":
+        if self.high is not None and self.high < self.low:
+            raise ValueError("The top of a pace range is below its bottom")
+        values = (self.low, self.high or self.low)
+        if self.unit == "threshold_pct" and not all(40 <= v <= 150 for v in values):
+            raise ValueError("A pace target is 40–150 % of threshold")
+        if self.unit == "s_per_km" and not all(120 <= v <= 900 for v in values):
+            raise ValueError("A pace target is 2:00–15:00 per km")
+        return self
+
+    def speed_fractions(self, threshold_s_per_km: float | None) -> tuple[float, float] | None:
+        """(slow, fast) as shares of threshold speed; None for an absolute
+        pace without a threshold to compare it with."""
+        if self.unit == "threshold_pct":
+            high = self.high if self.high is not None else self.low
+            return self.low / 100, high / 100
+        if threshold_s_per_km is None:
+            return None
+        slow = self.high if self.high is not None else self.low
+        return threshold_s_per_km / slow, threshold_s_per_km / self.low
+
+    def speeds_mps(self, threshold_s_per_km: float | None) -> tuple[float, float] | None:
+        """(slow, fast) in m/s; None for a % target without a threshold."""
+        if self.unit == "s_per_km":
+            slow = self.high if self.high is not None else self.low
+            return 1000 / slow, 1000 / self.low
+        if threshold_s_per_km is None:
+            return None
+        fractions = self.speed_fractions(threshold_s_per_km)
+        threshold_speed = 1000 / threshold_s_per_km
+        return fractions[0] * threshold_speed, fractions[1] * threshold_speed
+
+
+class HeartRateTarget(BaseModel):
+    """A heart rate in % of LTHR, % of max HR, or beats per minute."""
+
+    unit: Literal["lthr_pct", "max_hr_pct", "bpm"]
+    low: int = Field(ge=30, le=250)
+    high: int | None = Field(default=None, ge=30, le=250)
+
+    @model_validator(mode="after")
+    def _check(self) -> "HeartRateTarget":
+        if self.high is not None and self.high < self.low:
+            raise ValueError("The top of a heart-rate range is below its bottom")
+        if self.unit != "bpm" and max(self.low, self.high or 0) > 120:
+            raise ValueError("A heart-rate target is at most 120 %")
+        return self
+
+    def bpm(self, *, lthr: float | None, max_hr: float | None) -> tuple[float, float] | None:
+        high = self.high if self.high is not None else self.low
+        if self.unit == "bpm":
+            return float(self.low), float(high)
+        base = lthr if self.unit == "lthr_pct" else max_hr
+        if base is None:
+            return None
+        return self.low / 100 * base, high / 100 * base
+
+
 class CadenceTarget(BaseModel):
     low: int = Field(ge=20, le=250)
     high: int | None = Field(default=None, ge=20, le=250)
@@ -68,7 +137,8 @@ class WorkoutStep(BaseModel):
     """One step. Its length is a time, a distance or a number of laps, or
     none (open: ends on the lap button) — a step with a standard event and
     no length of its own lasts the event's distance. Targets are all
-    optional: power, cadence, an RPE, or just the label and notes."""
+    optional: power, cadence, pace (running), heart rate, an RPE, or just
+    the label and notes. Cadence is rpm on a bike, steps/min on foot."""
 
     type: Literal["step"] = "step"
     kind: StepKind = StepKind.WORK
@@ -79,6 +149,8 @@ class WorkoutStep(BaseModel):
     laps: int | None = Field(default=None, ge=1, le=400)
     power: PowerTarget | None = None
     cadence: CadenceTarget | None = None
+    pace: PaceTarget | None = None
+    heart_rate: HeartRateTarget | None = None
     rpe: int | None = Field(default=None, ge=1, le=10)
     # Track: a standard event ridden from this start, aiming at a time, in a gear.
     event_key: str | None = None
@@ -138,6 +210,25 @@ WorkoutItem = Annotated[
 ]
 
 
+WorkoutSport = Literal["cycling", "running"]
+
+
+def _all_steps(items: list) -> list[WorkoutStep]:
+    out: list[WorkoutStep] = []
+    for item in items:
+        out.extend([item] if isinstance(item, WorkoutStep) else _all_steps(item.steps))
+    return out
+
+
+def check_sport(sport: str, items: list) -> None:
+    """A run has no laps, track events or gears; a ride has no pace."""
+    for step in _all_steps(items):
+        if sport == "running" and (step.is_track or step.gear is not None):
+            raise ValueError("A running workout has no laps, track events or gears")
+        if sport != "running" and step.pace is not None:
+            raise ValueError("A pace target is for a running workout")
+
+
 def structure_size(items: list[WorkoutStep | RepeatBlock | InnerRepeat]) -> int:
     """Steps plus repeat markers, as a head unit counts them."""
     return sum(1 if isinstance(item, WorkoutStep) else 1 + structure_size(item.steps) for item in items)
@@ -170,23 +261,38 @@ def _trim_name(value: str) -> str:
 class WorkoutSteps(BaseModel):
     """Compute-only body of `POST /workouts/estimate` (the editor's live chart)."""
 
+    sport: WorkoutSport = "cycling"
     steps: list[WorkoutItem] = Field(min_length=1, max_length=50)
     track_length_m: float | None = Field(default=None, gt=0, le=1000)
     ftp_w: float | None = Field(default=None, gt=0, le=1000)
+    threshold_pace_s_per_km: float | None = Field(default=None, ge=120, le=900)
+    lthr: float | None = Field(default=None, ge=80, le=230)
+    max_hr: float | None = Field(default=None, ge=80, le=250)
 
     _check_steps = field_validator("steps")(check_steps)
+
+    @model_validator(mode="after")
+    def _check_sport(self) -> "WorkoutSteps":
+        check_sport(self.sport, self.steps)
+        return self
 
 
 class WorkoutWrite(BaseModel):
     name: str = Field(min_length=1, max_length=120)
     description: str | None = Field(default=None, max_length=5000)
     tags: list[str] = Field(default_factory=list, max_length=10)
+    sport: WorkoutSport = "cycling"
     steps: list[WorkoutItem] = Field(min_length=1, max_length=50)
 
     _clean_description = field_validator("description")(_blank_is_none)
     _trim_name = field_validator("name")(_trim_name)
     _clean_tags = field_validator("tags")(_clean_tags)
     _check_steps = field_validator("steps")(check_steps)
+
+    @model_validator(mode="after")
+    def _check_sport(self) -> "WorkoutWrite":
+        check_sport(self.sport, self.steps)
+        return self
 
 
 class WorkoutUpdate(BaseModel):
@@ -195,11 +301,12 @@ class WorkoutUpdate(BaseModel):
     name: str | None = Field(default=None, min_length=1, max_length=120)
     description: str | None = Field(default=None, max_length=5000)
     tags: list[str] | None = Field(default=None, max_length=10)
+    sport: WorkoutSport | None = None
     steps: list[WorkoutItem] | None = Field(default=None, min_length=1, max_length=50)
 
     _clean_description = field_validator("description")(_blank_is_none)
 
-    @field_validator("name", "tags", "steps")
+    @field_validator("name", "tags", "sport", "steps")
     @classmethod
     def _not_null(cls, value):
         if value is None:
@@ -213,8 +320,10 @@ class WorkoutUpdate(BaseModel):
 
 class ProfileSegment(BaseModel):
     """One step as ridden, in order (repeats expanded). `intensity` is the
-    fraction of FTP the estimate uses (from power, else the RPE), and
-    `power_low`/`power_high` the target as fractions of FTP."""
+    intensity factor the estimate uses — fraction of FTP on a bike (from
+    power, else heart rate, else the RPE), of threshold speed on foot (from
+    pace, else heart rate, else the RPE) — and `power_low`/`power_high` /
+    `pace_low`/`pace_high` the target as those fractions."""
 
     start_s: float
     duration_s: float
@@ -224,6 +333,8 @@ class ProfileSegment(BaseModel):
     power_low: float | None
     power_high: float | None
     is_track: bool
+    pace_low: float | None = None
+    pace_high: float | None = None
 
 
 class WorkoutEstimate(BaseModel):
@@ -251,6 +362,7 @@ class WorkoutSummary(BaseModel):
     name: str
     description: str | None
     tags: list[str]
+    sport: WorkoutSport = "cycling"
     is_track: bool
     duration_s: float
     tss: float | None

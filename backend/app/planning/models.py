@@ -37,6 +37,8 @@ class PlannedSession(UUIDPrimaryKeyMixin, TimestampMixin, Base):
     targets: Mapped[list[dict]] = mapped_column(JSON, default=list, server_default=text("'[]'"))
     workout: Mapped[list[dict] | None] = mapped_column(JSON, nullable=True)
     source_workout_id: Mapped[uuid.UUID | None] = mapped_column(Uuid, nullable=True, index=True)
+    # The workout's sport (`workouts.schemas.WorkoutSport`); null = cycling (older plans).
+    sport: Mapped[str | None] = mapped_column(String(16), nullable=True)
     status: Mapped[str] = mapped_column(String(16), default=PlanStatus.PLANNED.value)
     training_event_id: Mapped[uuid.UUID | None] = mapped_column(ForeignKey("training_events.id"), nullable=True)
     activity_id: Mapped[uuid.UUID | None] = mapped_column(ForeignKey("activities.id"), nullable=True, index=True)

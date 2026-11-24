@@ -42,6 +42,7 @@ from app.athletes.service import DatedValue, metrics_as_of, metrics_at
 from app.auth.models import User
 from app.clubs.models import Club
 from app.training.models import TrainingEvent
+from app.workouts.structure import Thresholds
 
 # Load older than this before the first day shown is left out: CTL fades with a
 # 42-day time constant, so six of them (252 days) leave under 0.25 % of it.
@@ -95,6 +96,17 @@ def _metric_on(metric_rows: Sequence[AthleteMetric], day: date, field: str) -> f
 
 def _ftp_on(metric_rows: Sequence[AthleteMetric], day: date) -> float | None:
     return _metric_on(metric_rows, day, "ftp_w")
+
+
+def thresholds_on(metric_rows: Sequence[AthleteMetric], day: date) -> Thresholds:
+    """FTP, threshold pace, LTHR and max HR in force on `day` (each the first
+    one entered when `day` predates them), for workout estimates."""
+    return Thresholds(
+        ftp_w=_metric_on(metric_rows, day, "ftp_w"),
+        threshold_pace_s_per_km=_metric_on(metric_rows, day, "threshold_pace_s_per_km"),
+        lthr=_metric_on(metric_rows, day, "lthr"),
+        max_hr=_metric_on(metric_rows, day, "max_hr"),
+    )
 
 
 def _tss(activity: Activity, ftp_w: float | None) -> float | None:

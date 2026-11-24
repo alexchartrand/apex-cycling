@@ -82,6 +82,7 @@ class PlanContent:
     description: str | None
     workout: list[dict] | None
     status: str
+    sport: str | None = None
 
 
 @dataclass(frozen=True)

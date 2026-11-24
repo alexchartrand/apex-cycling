@@ -16,7 +16,7 @@ from pydantic import TypeAdapter, ValidationError
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.activities.metrics_service import _ftp_on, _metric_rows, athlete_timezone, local_day
+from app.activities.metrics_service import _metric_rows, athlete_timezone, local_day, thresholds_on
 from app.athletes.models import Athlete
 from app.auth.models import User
 from app.coach_ai.models import AiCoachProfile, AiProposal, ProposalKind, ProposalStatus
@@ -101,6 +101,7 @@ class _Resolved:
     name: str
     steps: list
     source_workout_id: uuid.UUID | None
+    sport: str = "cycling"
 
 
 @dataclass
@@ -122,8 +123,10 @@ class Checked:
     other_plans: dict[uuid.UUID, TrainingPlan] = field(default_factory=dict)
 
 
-def _snapshot(plan: PlannedSession, ftp_w: float | None) -> PlanSnapshot:
-    estimate = structure.estimate(_ITEMS.validate_python(plan.workout), ftp_w=ftp_w) if plan.workout else None
+def _snapshot(plan: PlannedSession, thresholds: structure.Thresholds) -> PlanSnapshot:
+    estimate = (
+        structure.estimate_with(_ITEMS.validate_python(plan.workout), plan.sport, thresholds) if plan.workout else None
+    )
     return PlanSnapshot(
         planned_date=plan.planned_date,
         title=plan.title,
@@ -189,7 +192,7 @@ async def check(
                 result.errors.append(f"{where}: “{other.name}” is the coach's plan and can't be changed")
                 continue
             result.other_plans[other.id] = other
-        before = _snapshot(plan, _ftp_on(metric_rows, plan.planned_date)) if plan is not None else None
+        before = _snapshot(plan, thresholds_on(metric_rows, plan.planned_date)) if plan is not None else None
 
         new_date: date | None = None
         if isinstance(op, (CreateOp, UpdateOp)):
@@ -208,14 +211,19 @@ async def check(
                 if read is None:
                     result.errors.append(f"{where}: no workout {op.workout_id} in the library")
                     continue
-                resolved = _Resolved(read.name, list(read.steps), read.id)
+                resolved = _Resolved(read.name, list(read.steps), read.id, read.sport)
             elif op.workout is not None:
-                resolved = _Resolved(op.workout.name, list(op.workout.steps), None)
+                resolved = _Resolved(
+                    op.workout.name, list(op.workout.steps), None, structure.infer_sport(op.workout.steps)
+                )
             if resolved is not None:
                 result.workouts[index] = resolved
 
             steps = resolved.steps if resolved else (_ITEMS.validate_python(plan.workout) if plan and plan.workout else None)
-            estimate = structure.estimate(steps, ftp_w=_ftp_on(metric_rows, new_date)) if steps and new_date else None
+            sport = resolved.sport if resolved else (plan.sport if plan else None)
+            estimate = (
+                structure.estimate_with(steps, sport, thresholds_on(metric_rows, new_date)) if steps and new_date else None
+            )
             limit = profile.max_weekend_minutes if new_date and new_date.isoweekday() in WEEKEND else profile.max_weekday_minutes
             if estimate is not None and limit and estimate.duration_s > limit * 60:
                 warnings.append("too_long")
@@ -338,7 +346,7 @@ async def _replace_previous_program(
             ProposalItem(
                 op="delete",
                 plan_id=plan.id,
-                before=_snapshot(plan, _ftp_on(metric_rows, plan.planned_date)),
+                before=_snapshot(plan, thresholds_on(metric_rows, plan.planned_date)),
                 planned_date=None,
                 title=None,
                 description=None,
@@ -420,7 +428,9 @@ async def _weeks(db, athlete, result: Checked, profile: CoachProfile, metric_row
         if plan.id in changed:
             continue
         estimate = (
-            structure.estimate(_ITEMS.validate_python(plan.workout), ftp_w=_ftp_on(metric_rows, plan.planned_date))
+            structure.estimate_with(
+                _ITEMS.validate_python(plan.workout), plan.sport, thresholds_on(metric_rows, plan.planned_date)
+            )
             if plan.workout
             else None
         )

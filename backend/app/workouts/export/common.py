@@ -45,6 +45,14 @@ class NeedsFtp(Exception):
     """The format writes watts or % of FTP and a target is in the other unit."""
 
 
+class NeedsThresholdPace(Exception):
+    """A pace target in % of threshold, and no threshold pace to turn it into a speed."""
+
+
+class NotForSport(Exception):
+    """The format is a trainer (bike) file and the workout is a run."""
+
+
 @dataclass(frozen=True)
 class ExportContext:
     """`ftp_w`: the athlete's FTP on the day (None: unknown); `best_times_ms`:
@@ -53,6 +61,11 @@ class ExportContext:
     ftp_w: float | None = None
     best_times_ms: Mapping[tuple[str, StartType], int] = field(default_factory=dict)
     locale: str = DEFAULT_LOCALE
+    sport: str = "cycling"
+    # Running: threshold pace (s/km), LTHR and max HR on the day, None = unknown.
+    threshold_pace_s_per_km: float | None = None
+    lthr: float | None = None
+    max_hr: float | None = None
 
 
 @dataclass(frozen=True)

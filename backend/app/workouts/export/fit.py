@@ -13,6 +13,10 @@ Power is written in watts when the FTP is known (FIT custom values above
 single value becomes a ±`SINGLE_TARGET_SPREAD` range, since a head unit
 alerts outside a range. Cadence is the secondary target when there is a
 power one, otherwise the primary.
+
+A run (FIT sport 1) is targeted by pace as a speed range (mm/s, from the
+threshold pace for a % target), then heart rate (bpm + 100, or % of max HR),
+then power or cadence — the first two the step has.
 """
 
 import struct
@@ -21,7 +25,7 @@ from collections.abc import Sequence
 from datetime import datetime, timezone
 
 from app.workouts.cues import step_cue, step_name
-from app.workouts.export.common import ExportContext
+from app.workouts.export.common import ExportContext, NeedsThresholdPace
 from app.workouts.schemas import InnerRepeat, RepeatBlock, StepKind, WorkoutStep
 
 FIT_EPOCH = datetime(1989, 12, 31, tzinfo=timezone.utc)
@@ -45,10 +49,11 @@ _FILE_ID, _WORKOUT, _WORKOUT_STEP = 0, 26, 27
 _FILE_WORKOUT = 5
 _MANUFACTURER_DEVELOPMENT = 255
 _SPORT_CYCLING = 2
+_SPORT_RUNNING = 1
 
 # wkt_step_duration, wkt_step_target, intensity
 _DURATION_TIME, _DURATION_DISTANCE, _DURATION_OPEN, _DURATION_REPEAT = 0, 1, 5, 6
-_TARGET_OPEN, _TARGET_CADENCE, _TARGET_POWER = 2, 3, 4
+_TARGET_SPEED, _TARGET_HEART_RATE, _TARGET_OPEN, _TARGET_CADENCE, _TARGET_POWER = 0, 1, 2, 3, 4
 _INTENSITY = {StepKind.WORK: 0, StepKind.WARMUP: 2, StepKind.COOLDOWN: 3, StepKind.RECOVERY: 4}
 
 Field = tuple[int, tuple[int, str | None], int | str]
@@ -101,6 +106,49 @@ def _cadence_values(step: WorkoutStep) -> tuple[int, int]:
     return round(low), round(high)
 
 
+def _speed_values(step: WorkoutStep, context: ExportContext) -> tuple[int, int]:
+    """mm/s; a single pace becomes a ±`SINGLE_TARGET_SPREAD` range."""
+    speeds = step.pace.speeds_mps(context.threshold_pace_s_per_km)
+    if speeds is None:
+        raise NeedsThresholdPace
+    slow, fast = speeds
+    if step.pace.high is None:
+        slow, fast = slow * (1 - SINGLE_TARGET_SPREAD), fast * (1 + SINGLE_TARGET_SPREAD)
+    return round(slow * 1000), round(fast * 1000)
+
+
+def _heart_rate_values(step: WorkoutStep, context: ExportContext) -> tuple[int, int]:
+    """bpm + 100 when the bpm are known, else % of max HR (FIT's two ways)."""
+    target = step.heart_rate
+    bpm = target.bpm(lthr=context.lthr, max_hr=context.max_hr)
+    if bpm is None:  # % of LTHR without one: LTHR ≈ 90 % of max HR
+        high = target.high if target.high is not None else target.low
+        return round(min(100, target.low * 0.9)), round(min(100, high * 0.9))
+    low, high = bpm
+    if target.high is None:
+        low, high = low - 3, high + 3
+    return round(low) + 100, round(high) + 100
+
+
+def _targets(step: WorkoutStep, context: ExportContext) -> list[tuple[int, tuple[int, int]]]:
+    targets: list[tuple[int, tuple[int, int]]] = []
+    if context.sport == "running":
+        if step.pace is not None:
+            targets.append((_TARGET_SPEED, _speed_values(step, context)))
+        if step.heart_rate is not None:
+            targets.append((_TARGET_HEART_RATE, _heart_rate_values(step, context)))
+    if step.power is not None:
+        targets.append((_TARGET_POWER, _power_values(step, context.ftp_w)))
+    if context.sport != "running" and step.heart_rate is not None:
+        targets.append((_TARGET_HEART_RATE, _heart_rate_values(step, context)))
+    if step.cadence is not None:
+        cadence = _cadence_values(step)
+        if context.sport == "running":  # watches take a run's cadence per leg
+            cadence = (round(cadence[0] / 2), round(cadence[1] / 2))
+        targets.append((_TARGET_CADENCE, cadence))
+    return targets[:2]
+
+
 def _step_fields(index: int, step: WorkoutStep, context: ExportContext) -> list[Field]:
     fields: list[Field] = [(254, _UINT16, index)]
     name = step_name(step, context.locale)
@@ -112,11 +160,7 @@ def _step_fields(index: int, step: WorkoutStep, context: ExportContext) -> list[
         fields += [(1, _ENUM, _DURATION_DISTANCE), (2, _UINT32, round(step.distance_m * 100))]
     else:
         fields.append((1, _ENUM, _DURATION_OPEN))
-    targets: list[tuple[int, tuple[int, int]]] = []
-    if step.power is not None:
-        targets.append((_TARGET_POWER, _power_values(step, context.ftp_w)))
-    if step.cadence is not None:
-        targets.append((_TARGET_CADENCE, _cadence_values(step)))
+    targets = _targets(step, context)
     if not targets:
         fields.append((3, _ENUM, _TARGET_OPEN))
     for (kind, (low, high)), numbers in zip(targets, ((3, 4, 5, 6), (19, 20, 21, 22))):
@@ -166,7 +210,7 @@ def write_fit(
         ],
     )
     workout: list[Field] = [
-        (4, _ENUM, _SPORT_CYCLING),
+        (4, _ENUM, _SPORT_RUNNING if context.sport == "running" else _SPORT_CYCLING),
         (6, _UINT16, len(steps)),
         (8, _STRING, _text(" ".join(name.split()) or "Workout", MAX_NAME_BYTES)),
     ]

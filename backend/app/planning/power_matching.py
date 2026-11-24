@@ -18,6 +18,12 @@ isn't searched: it starts where the previous one ended.
 
 A pause in the middle of a run shifts every step after it, which this
 doesn't follow; the steps' own figures then show it as a miss.
+
+A run (`sport="running"`) is laid over its *speed* trace the same way, by its
+pace targets (m/s); its distance steps last until the recorded distance has
+grown by them, else at the step's pace (`structure.run_speed_mps`). Pace
+(a single one ± `SINGLE_TARGET_SPREAD`) and heart rate (a single one ±
+`SINGLE_HR_SPREAD_BPM`) are scored like power.
 """
 
 from bisect import bisect_left
@@ -36,6 +42,7 @@ MAX_OPEN_STEP_S = 30 * 60
 _SEARCH_BUDGET = 300_000
 # A step counts as ridden when the recording covers at least this much of it.
 MIN_COVERAGE = 0.5
+SINGLE_HR_SPREAD_BPM = 3
 
 
 class StepStatus(str, Enum):
@@ -60,6 +67,13 @@ class StepOutcome:
     # None when the step has no target of that kind.
     power_status: StepStatus | None
     cadence_status: StepStatus | None
+    # Running: the pace target as speeds (slow, fast) m/s, the heart-rate one in bpm.
+    pace_target_mps: tuple[float, float] | None = None
+    avg_speed_mps: float | None = None
+    pace_status: StepStatus | None = None
+    hr_target_bpm: tuple[float, float] | None = None
+    avg_heart_rate: float | None = None
+    hr_status: StepStatus | None = None
 
 
 def power_target_w(step: WorkoutStep, ftp_w: float | None) -> tuple[float, float] | None:
@@ -108,7 +122,16 @@ def cumulative_distance_1hz(time_s: Sequence[float], distance_m: Sequence[float 
 
 
 class _Recording:
-    def __init__(self, power: Sequence[float], distance: Sequence[float] | None):
+    def __init__(
+        self,
+        power: Sequence[float],
+        distance: Sequence[float] | None,
+        *,
+        sport: str = "cycling",
+        threshold_pace_s_per_km: float | None = None,
+    ):
+        self.sport = sport
+        self.threshold_pace_s_per_km = threshold_pace_s_per_km
         self.length = len(power)
         # A trainer without a speed sensor records a distance that never grows.
         self.distance = distance if distance and distance[-1] > 0 else None
@@ -122,7 +145,14 @@ class _Recording:
         """The second the step ends when it starts at `start`."""
         if step.duration_s is not None:
             return start + step.duration_s
-        nominal = max(round(step_duration_s(step, track_length_m)), 1)
+        nominal = max(
+            round(
+                step_duration_s(
+                    step, track_length_m, sport=self.sport, threshold_pace_s_per_km=self.threshold_pace_s_per_km
+                )
+            ),
+            1,
+        )
         distance = step_distance_m(step, track_length_m)
         if not self.distance or start >= len(self.distance):
             return start + nominal
@@ -213,6 +243,14 @@ def _fit(
     return best
 
 
+def pace_target_mps(step: WorkoutStep, threshold_pace_s_per_km: float | None) -> tuple[float, float] | None:
+    return step.pace.speeds_mps(threshold_pace_s_per_km) if step.pace is not None else None
+
+
+def hr_target_bpm(step: WorkoutStep, lthr: float | None, max_hr: float | None) -> tuple[float, float] | None:
+    return step.heart_rate.bpm(lthr=lthr, max_hr=max_hr) if step.heart_rate is not None else None
+
+
 def place_steps(
     steps: Sequence[WorkoutStep],
     power: Sequence[float],
@@ -220,12 +258,17 @@ def place_steps(
     *,
     ftp_w: float | None,
     track_length_m: float,
+    targets: Sequence[tuple[float, float] | None] | None = None,
+    sport: str = "cycling",
+    threshold_pace_s_per_km: float | None = None,
 ) -> list[tuple[int, int] | None]:
     """[start, end) of each step in seconds of the recording, in riding order
     (`structure.expand`); None for an open step with no room between its
-    neighbours."""
-    recording = _Recording(power, distance)
-    targets = [power_target_w(step, ftp_w) for step in steps]
+    neighbours. `power` is the series the steps are laid over and `targets`
+    each step's target in its unit (default: the power targets in watts)."""
+    recording = _Recording(power, distance, sport=sport, threshold_pace_s_per_km=threshold_pace_s_per_km)
+    if targets is None:
+        targets = [power_target_w(step, ftp_w) for step in steps]
     windows: list[tuple[int, int] | None] = [None] * len(steps)
     cursor = 0
     placed = False  # a run has been placed: the next one comes after it
@@ -258,6 +301,29 @@ def _mean(series: Sequence[float], start: int, end: int, *, skip_zero: bool = Fa
     return sum(inside) / len(inside) if inside else None
 
 
+def _windows(
+    steps: Sequence[WorkoutStep],
+    power: Sequence[float] | None,
+    speed: Sequence[float] | None,
+    distance: Sequence[float] | None,
+    *,
+    ftp_w: float | None,
+    track_length_m: float,
+    sport: str,
+    threshold_pace_s_per_km: float | None,
+) -> list[tuple[int, int] | None]:
+    """A run is laid over its speed by its pace targets (over its power when
+    it has power targets and no pace ones); a ride over its power."""
+    common = {"track_length_m": track_length_m, "sport": sport, "threshold_pace_s_per_km": threshold_pace_s_per_km}
+    if sport == "running":
+        paces = [pace_target_mps(step, threshold_pace_s_per_km) for step in steps]
+        if speed and (any(paces) or not power):
+            return place_steps(steps, speed, distance, ftp_w=ftp_w, targets=paces, **common)
+    if power:
+        return place_steps(steps, power, distance, ftp_w=ftp_w, **common)
+    return [None] * len(steps)
+
+
 def score_steps(
     steps: Sequence[WorkoutStep],
     power: Sequence[float] | None,
@@ -266,18 +332,29 @@ def score_steps(
     *,
     ftp_w: float | None,
     track_length_m: float,
+    speed: Sequence[float] | None = None,
+    heart_rate: Sequence[float] | None = None,
+    sport: str = "cycling",
+    threshold_pace_s_per_km: float | None = None,
+    lthr: float | None = None,
+    max_hr: float | None = None,
 ) -> list[StepOutcome]:
-    """One outcome per step with a power or cadence target, in riding order.
-    `power`, `cadence` and `distance` are 1 Hz series of the recording (None
-    for a channel it lacks); without power the steps can't be placed."""
-    windows = (
-        place_steps(steps, power, distance, ftp_w=ftp_w, track_length_m=track_length_m)
-        if power
-        else [None] * len(steps)
+    """One outcome per step with a power, cadence, pace or heart-rate target,
+    in riding order. The series are 1 Hz of the recording (None for a channel
+    it lacks); without power (a ride) or speed (a run) the steps can't be placed."""
+    windows = _windows(
+        steps,
+        power,
+        speed,
+        distance,
+        ftp_w=ftp_w,
+        track_length_m=track_length_m,
+        sport=sport,
+        threshold_pace_s_per_km=threshold_pace_s_per_km,
     )
     outcomes = []
     for index, (step, window) in enumerate(zip(steps, windows)):
-        if step.power is None and step.cadence is None:
+        if step.power is None and step.cadence is None and step.pace is None and step.heart_rate is None:
             continue
         target_w = power_target_w(step, ftp_w)
         avg_power = _mean(power, *window) if window and power else None
@@ -295,6 +372,26 @@ def score_steps(
                 cadence_status = StepStatus.UNMEASURED
             else:
                 cadence_status = _status(avg_cadence, *_accepted(step.cadence.low, step.cadence.high))
+        pace_target = pace_target_mps(step, threshold_pace_s_per_km)
+        avg_speed = _mean(speed, *window) if window and speed else None
+        pace_status = None
+        if step.pace is not None:
+            if pace_target is None or window is None or not speed:
+                pace_status = StepStatus.UNMEASURED
+            else:
+                single = step.pace.high is None
+                pace_status = _status(avg_speed, *_accepted(pace_target[0], None if single else pace_target[1]))
+        hr_target = hr_target_bpm(step, lthr, max_hr)
+        avg_hr = _mean(heart_rate, *window, skip_zero=True) if window and heart_rate else None
+        hr_status = None
+        if step.heart_rate is not None:
+            if hr_target is None or window is None or not heart_rate:
+                hr_status = StepStatus.UNMEASURED
+            else:
+                low, high = hr_target
+                if step.heart_rate.high is None:
+                    low, high = low - SINGLE_HR_SPREAD_BPM, high + SINGLE_HR_SPREAD_BPM
+                hr_status = _status(avg_hr, low, high)
         outcomes.append(
             StepOutcome(
                 step_index=index,
@@ -306,6 +403,12 @@ def score_steps(
                 avg_cadence=avg_cadence,
                 power_status=power_status,
                 cadence_status=cadence_status,
+                pace_target_mps=pace_target,
+                avg_speed_mps=avg_speed,
+                pace_status=pace_status,
+                hr_target_bpm=hr_target,
+                avg_heart_rate=avg_hr,
+                hr_status=hr_status,
             )
         )
     return outcomes

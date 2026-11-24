@@ -1,4 +1,5 @@
 import uuid
+from collections.abc import Awaitable
 
 from fastapi import APIRouter, Depends, HTTPException, Query, Response, status
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -8,13 +9,14 @@ from app.auth.deps import get_current_user, require_athlete_access
 from app.auth.models import User
 from app.db.session import get_db
 from app.workouts import export_service, service, structure
-from app.workouts.export import ExportFile, ExportFormat, NeedsFtp
+from app.workouts.export import ExportFile, ExportFormat, NeedsFtp, NeedsThresholdPace, NotForSport
 from app.workouts.schemas import (
     WorkoutEstimate,
     WorkoutRead,
     WorkoutSource,
     WorkoutSteps,
     WorkoutSummary,
+    WorkoutSport,
     WorkoutUpdate,
     WorkoutWrite,
 )
@@ -26,6 +28,24 @@ _FORBIDDEN = HTTPException(status.HTTP_403_FORBIDDEN, "Only the owner changes th
 NEEDS_FTP = HTTPException(
     status.HTTP_409_CONFLICT, "This format needs an FTP to convert the power targets: set one in Settings"
 )
+NEEDS_THRESHOLD_PACE = HTTPException(
+    status.HTTP_409_CONFLICT, "The pace targets need a threshold pace: set one in Settings"
+)
+NOT_FOR_SPORT = HTTPException(
+    status.HTTP_422_UNPROCESSABLE_ENTITY, "A running workout downloads as .fit only"
+)
+
+
+async def run_export(export: Awaitable[ExportFile | None]) -> ExportFile | None:
+    """The export, its refusals as HTTP errors."""
+    try:
+        return await export
+    except NeedsFtp:
+        raise NEEDS_FTP from None
+    except NeedsThresholdPace:
+        raise NEEDS_THRESHOLD_PACE from None
+    except NotForSport:
+        raise NOT_FOR_SPORT from None
 
 
 def file_response(export: ExportFile) -> Response:
@@ -41,6 +61,7 @@ async def list_workouts(
     q: str | None = Query(default=None, max_length=100),
     tag: str | None = Query(default=None, max_length=30),
     track: bool | None = None,
+    sport: WorkoutSport | None = None,
     source: WorkoutSource | None = None,
     min_duration_s: float | None = Query(default=None, ge=0),
     max_duration_s: float | None = Query(default=None, ge=0),
@@ -54,6 +75,7 @@ async def list_workouts(
         query=q,
         tag=tag,
         track=track,
+        sport=sport,
         source=source,
         min_duration_s=min_duration_s,
         max_duration_s=max_duration_s,
@@ -63,7 +85,15 @@ async def list_workouts(
 @router.post("/estimate", response_model=WorkoutEstimate)
 async def estimate_workout(payload: WorkoutSteps, current_user: User = Depends(get_current_user)) -> WorkoutEstimate:
     """Duration, TSS and profile of steps being edited; stores nothing."""
-    return structure.estimate(payload.steps, track_length_m=payload.track_length_m, ftp_w=payload.ftp_w)
+    return structure.estimate(
+        payload.steps,
+        track_length_m=payload.track_length_m,
+        ftp_w=payload.ftp_w,
+        sport=payload.sport,
+        threshold_pace_s_per_km=payload.threshold_pace_s_per_km,
+        lthr=payload.lthr,
+        max_hr=payload.max_hr,
+    )
 
 
 @router.post("", response_model=WorkoutRead, status_code=status.HTTP_201_CREATED)
@@ -98,6 +128,8 @@ async def update_workout(
         updated = await service.update_workout(db, current_user, workout_id, payload)
     except service.NotAllowed:
         raise _FORBIDDEN from None
+    except service.InvalidWorkout as exc:
+        raise HTTPException(status.HTTP_422_UNPROCESSABLE_ENTITY, str(exc)) from None
     if updated is None:
         raise _NO_WORKOUT
     return updated
@@ -145,10 +177,7 @@ async def export_workout(
         athlete = await require_athlete_access(athlete_id, current_user, db)
     else:
         athlete = await self_athlete(db, current_user.id)
-    try:
-        export = await export_service.export_library_workout(db, current_user, workout_id, fmt, athlete)
-    except NeedsFtp:
-        raise NEEDS_FTP from None
+    export = await run_export(export_service.export_library_workout(db, current_user, workout_id, fmt, athlete))
     if export is None:
         raise _NO_WORKOUT
     return file_response(export)

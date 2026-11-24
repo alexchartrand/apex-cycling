@@ -10,7 +10,7 @@ from zoneinfo import ZoneInfo
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.activities.metrics_service import _ftp_on, _metric_rows, athlete_timezone, training_load
+from app.activities.metrics_service import _metric_rows, athlete_timezone, thresholds_on, training_load
 from app.athletes.models import Athlete
 from app.auth.models import User
 from app.coach_ai import context, prompts
@@ -78,8 +78,8 @@ async def _planned(db: AsyncSession, athlete: Athlete, start: date, end: date) -
 def _plan_tss(plan: PlannedSession, metric_rows) -> float | None:
     if not plan.workout:
         return None
-    return structure.estimate(
-        context._ITEMS.validate_python(plan.workout), ftp_w=_ftp_on(metric_rows, plan.planned_date)
+    return structure.estimate_with(
+        context._ITEMS.validate_python(plan.workout), plan.sport, thresholds_on(metric_rows, plan.planned_date)
     ).tss
 
 

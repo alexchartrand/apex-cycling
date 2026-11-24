@@ -15,12 +15,12 @@ from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.activities.metrics_service import (
-    _ftp_on,
     _metric_rows,
     athlete_timezone,
     best_power_curve,
     local_day,
     power_profile,
+    thresholds_on,
     training_load,
     visible_conditions,
 )
@@ -116,7 +116,9 @@ async def plan_lines(
             line["training_plan_id"] = str(plan.training_plan_id)
         if plan.workout:
             items = _ITEMS.validate_python(plan.workout)
-            estimate = structure.estimate(items, ftp_w=_ftp_on(rows, plan.planned_date))
+            estimate = structure.estimate_with(items, plan.sport, thresholds_on(rows, plan.planned_date))
+            if plan.sport == "running":
+                line["sport"] = "running"
             line["minutes"] = _round(estimate.duration_s / 60)
             if estimate.tss is not None:
                 line["tss"] = _round(estimate.tss)

@@ -11,8 +11,8 @@ from app.connections.intervals_router import PlanPusher, get_plan_pusher, push_n
 from app.db.session import get_db
 from app.planning import service
 from app.workouts import export_service
-from app.workouts.export import ExportFormat, NeedsFtp
-from app.workouts.router import NEEDS_FTP, file_response
+from app.workouts.export import ExportFormat
+from app.workouts.router import file_response, run_export
 from app.planning.schemas import (
     PlanComparison,
     PlannedSessionRead,
@@ -64,6 +64,8 @@ async def create_planned_session(
         raise _NO_WORKOUT from None
     except service.UnknownTrainingPlan:
         raise _NO_TRAINING_PLAN from None
+    except service.WrongSport as exc:
+        raise HTTPException(status.HTTP_422_UNPROCESSABLE_ENTITY, str(exc)) from None
     await push_now(db, background, pusher, athlete.id)
     return created
 
@@ -89,6 +91,8 @@ async def update_planned_session(
         raise _NO_WORKOUT from None
     except service.UnknownTrainingPlan:
         raise _NO_TRAINING_PLAN from None
+    except service.WrongSport as exc:
+        raise HTTPException(status.HTTP_422_UNPROCESSABLE_ENTITY, str(exc)) from None
     if updated is None:
         raise _NO_PLAN
     await push_now(db, background, pusher, athlete.id)
@@ -220,10 +224,7 @@ async def export_planned_workout(
     db: AsyncSession = Depends(get_db),
 ) -> Response:
     """The plan's workout as a file, with the FTP in force on the planned date."""
-    try:
-        export = await export_service.export_plan(db, current_user, athlete, plan_id, fmt)
-    except NeedsFtp:
-        raise NEEDS_FTP from None
+    export = await run_export(export_service.export_plan(db, current_user, athlete, plan_id, fmt))
     if export is None:
         raise HTTPException(status.HTTP_404_NOT_FOUND, "This planned session has no workout")
     return file_response(export)

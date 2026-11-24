@@ -1,5 +1,5 @@
 """Workout files to download: `.fit` for head units, `.zwo` for Zwift,
-`.erg`/`.mrc` for ERG apps. Pure; `workouts/export_service.py` gathers the
+`.erg`/`.mrc` for ERG apps — a run only as `.fit`. Pure; `workouts/export_service.py` gathers the
 athlete's FTP and bests."""
 
 import enum
@@ -9,7 +9,7 @@ from collections.abc import Sequence
 from dataclasses import dataclass
 from datetime import datetime
 
-from app.workouts.export.common import ExportContext, NeedsFtp  # noqa: F401  (re-exported)
+from app.workouts.export.common import ExportContext, NeedsFtp, NeedsThresholdPace, NotForSport  # noqa: F401  (re-exported)
 from app.workouts.export.erg import write_course
 from app.workouts.export.fit import write_fit
 from app.workouts.export.zwo import write_zwo
@@ -54,7 +54,10 @@ def export_workout(
     context: ExportContext,
     created: datetime,
 ) -> ExportFile:
-    """Raises `NeedsFtp` (ERG/MRC only)."""
+    """Raises `NeedsFtp` (ERG/MRC only), `NeedsThresholdPace` (FIT, a run's %
+    pace without a threshold) and `NotForSport` (a run as a trainer file)."""
+    if context.sport == "running" and fmt is not ExportFormat.FIT:
+        raise NotForSport
     if fmt is ExportFormat.FIT:
         content = write_fit(name=name, description=description, items=items, context=context, created=created)
     elif fmt is ExportFormat.ZWO:

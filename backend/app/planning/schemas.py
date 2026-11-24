@@ -9,7 +9,18 @@ from app.planning.power_matching import StepStatus
 from app.planning.models import PlanStatus
 from app.training.distances import STANDARD_EVENTS_BY_KEY
 from app.training.efforts import StartType
-from app.workouts.schemas import CadenceTarget, PowerTarget, StepKind, WorkoutEstimate, WorkoutItem, check_steps
+from app.workouts.schemas import (
+    CadenceTarget,
+    HeartRateTarget,
+    PaceTarget,
+    PowerTarget,
+    StepKind,
+    WorkoutEstimate,
+    WorkoutItem,
+    WorkoutSport,
+    check_sport,
+    check_steps,
+)
 
 
 def _blank_is_none(value: str | None) -> str | None:
@@ -71,11 +82,20 @@ class PlannedSessionWrite(BaseModel):
     targets: list[PlannedEffort] = Field(default_factory=list, max_length=30)
     workout: list[WorkoutItem] | None = Field(default=None, min_length=1, max_length=50)
     source_workout_id: uuid.UUID | None = None
+    # The workout's sport; when left out: the library workout's, else the
+    # training plan's, else running for a workout with pace targets, else cycling.
+    sport: WorkoutSport | None = None
     # The training plan it belongs to (one of the athlete's).
     training_plan_id: uuid.UUID | None = None
 
     _clean_description = field_validator("description")(_blank_is_none)
     _check_workout = field_validator("workout")(_check_workout)
+
+    @model_validator(mode="after")
+    def _check_sport(self) -> "PlannedSessionWrite":
+        if self.sport is not None and self.workout is not None:
+            check_sport(self.sport, self.workout)
+        return self
 
     @field_validator("title")
     @classmethod
@@ -98,6 +118,7 @@ class PlannedSessionUpdate(BaseModel):
     targets: list[PlannedEffort] | None = Field(default=None, max_length=30)
     workout: list[WorkoutItem] | None = Field(default=None, min_length=1, max_length=50)
     source_workout_id: uuid.UUID | None = None
+    sport: WorkoutSport | None = None
     # Null takes it out of its training plan.
     training_plan_id: uuid.UUID | None = None
     status: PlanStatus | None = None
@@ -162,6 +183,7 @@ class PlannedSessionRead(BaseModel):
     workout: list[WorkoutItem] | None
     # Derived on read with the athlete's FTP on the planned date.
     workout_estimate: WorkoutEstimate | None
+    sport: WorkoutSport = "cycling"
     workout_gears: list[PlanWorkoutGear]
     # The library workout it was copied from, only while the viewer can open it.
     source_workout_id: uuid.UUID | None
@@ -223,6 +245,18 @@ class StepResult(BaseModel):
     avg_cadence: float | None
     power_status: StepStatus | None
     cadence_status: StepStatus | None
+    # Running: the pace target as speeds (slow, fast) in m/s — with the
+    # threshold pace on the planned date for % targets — and heart rate in bpm.
+    pace: PaceTarget | None = None
+    heart_rate: HeartRateTarget | None = None
+    pace_low_mps: float | None = None
+    pace_high_mps: float | None = None
+    avg_speed_mps: float | None = None
+    pace_status: StepStatus | None = None
+    hr_low_bpm: float | None = None
+    hr_high_bpm: float | None = None
+    avg_heart_rate: float | None = None
+    hr_status: StepStatus | None = None
 
 
 class PlanComparison(BaseModel):
@@ -240,3 +274,6 @@ class PlanComparison(BaseModel):
     steps: list[StepResult] = Field(default_factory=list)
     power_measured: int = 0
     power_hits: int = 0
+    # The same for a run's pace targets.
+    pace_measured: int = 0
+    pace_hits: int = 0

@@ -13,7 +13,7 @@ from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.activities import streams
-from app.activities.metrics_service import _ftp_on, _metric_rows, visible_conditions
+from app.activities.metrics_service import _metric_rows, thresholds_on, visible_conditions
 from app.activities.models import Activity, ActivityStream
 from app.analysis.metrics import resample_1hz
 from app.athletes.models import Athlete
@@ -77,7 +77,8 @@ def _read(outcome: RepOutcome) -> RepResult:
 
 
 async def _recording(db: AsyncSession, athlete: Athlete, viewer: User, plan: PlannedSession) -> Activity | None:
-    """The plan's own recording, else the first powered one linked to its session."""
+    """The plan's own recording, else the first powered one linked to its
+    session (any one for a run, which is placed by speed)."""
     visible = visible_conditions(athlete, viewer)
     if plan.activity_id is not None:
         activity = await db.scalar(select(Activity).where(*visible, Activity.id == plan.activity_id))
@@ -87,14 +88,22 @@ async def _recording(db: AsyncSession, athlete: Athlete, viewer: User, plan: Pla
         return None
     return await db.scalar(
         select(Activity)
-        .where(*visible, Activity.training_event_id == plan.training_event_id, Activity.has_power.is_(True))
+        .where(
+            *visible,
+            Activity.training_event_id == plan.training_event_id,
+            *([] if plan.sport == "running" else [Activity.has_power.is_(True)]),
+        )
         .order_by(Activity.start_time)
         .limit(1)
     )
 
 
 def _score(
-    steps: list[WorkoutStep], stream: ActivityStream, ftp_w: float | None, track_length_m: float
+    steps: list[WorkoutStep],
+    stream: ActivityStream,
+    thresholds: structure.Thresholds,
+    track_length_m: float,
+    sport: str,
 ) -> list[power_matching.StepOutcome]:
     time_s = streams.unpack("time_s", stream.time_s)
 
@@ -108,7 +117,18 @@ def _score(
         else None
     )
     return power_matching.score_steps(
-        steps, series("power_w"), series("cadence"), distance, ftp_w=ftp_w, track_length_m=track_length_m
+        steps,
+        series("power_w"),
+        series("cadence"),
+        distance,
+        ftp_w=thresholds.ftp_w,
+        track_length_m=track_length_m,
+        speed=series("speed_mps"),
+        heart_rate=series("heart_rate"),
+        sport=sport,
+        threshold_pace_s_per_km=thresholds.threshold_pace_s_per_km,
+        lthr=thresholds.lthr,
+        max_hr=thresholds.max_hr,
     )
 
 
@@ -128,6 +148,16 @@ def _step_read(outcome: power_matching.StepOutcome) -> StepResult:
         avg_cadence=outcome.avg_cadence,
         power_status=outcome.power_status,
         cadence_status=outcome.cadence_status,
+        pace=step.pace,
+        heart_rate=step.heart_rate,
+        pace_low_mps=outcome.pace_target_mps[0] if outcome.pace_target_mps else None,
+        pace_high_mps=outcome.pace_target_mps[1] if outcome.pace_target_mps else None,
+        avg_speed_mps=outcome.avg_speed_mps,
+        pace_status=outcome.pace_status,
+        hr_low_bpm=outcome.hr_target_bpm[0] if outcome.hr_target_bpm else None,
+        hr_high_bpm=outcome.hr_target_bpm[1] if outcome.hr_target_bpm else None,
+        avg_heart_rate=outcome.avg_heart_rate,
+        hr_status=outcome.hr_status,
     )
 
 
@@ -155,14 +185,22 @@ async def compare_plan(db: AsyncSession, athlete: Athlete, viewer: User, plan: P
         return comparison
     comparison.recording = LinkedRecording(id=activity.id, name=activity.name, start_time=activity.start_time)
     stream = await db.get(ActivityStream, activity.id)
-    if stream is None or not any(s.power is not None or s.cadence is not None for s in steps):
+    if stream is None or not any(t is not None for s in steps for t in (s.power, s.cadence, s.pace, s.heart_rate)):
         return comparison
-    ftp_w = _ftp_on(await _metric_rows(db, athlete.id), plan.planned_date)
+    thresholds = thresholds_on(await _metric_rows(db, athlete.id), plan.planned_date)
     scored = await asyncio.to_thread(
-        _score, steps, stream, ftp_w, track_length_m or structure.DEFAULT_TRACK_LENGTH_M
+        _score,
+        steps,
+        stream,
+        thresholds,
+        track_length_m or structure.DEFAULT_TRACK_LENGTH_M,
+        plan.sport or structure.infer_sport(items or []),
     )
     comparison.steps = [_step_read(o) for o in scored]
     with_power = [o for o in scored if o.power_status not in (None, power_matching.StepStatus.UNMEASURED)]
     comparison.power_measured = len(with_power)
     comparison.power_hits = sum(1 for o in with_power if o.power_status is power_matching.StepStatus.HIT)
+    with_pace = [o for o in scored if o.pace_status not in (None, power_matching.StepStatus.UNMEASURED)]
+    comparison.pace_measured = len(with_pace)
+    comparison.pace_hits = sum(1 for o in with_pace if o.pace_status is power_matching.StepStatus.HIT)
     return comparison

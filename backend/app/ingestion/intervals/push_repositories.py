@@ -60,6 +60,7 @@ class SqlAlchemyPlanPushRepository:
                         description=plan.description,
                         workout=plan.workout,
                         status=plan.status,
+                        sport=plan.sport,
                     )
                     if plan is not None
                     else None,

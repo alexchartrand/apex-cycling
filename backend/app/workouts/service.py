@@ -25,6 +25,7 @@ from app.workouts.schemas import (
     WorkoutSummary,
     WorkoutUpdate,
     WorkoutWrite,
+    check_sport,
 )
 
 _ITEMS = TypeAdapter(list[WorkoutItem])
@@ -32,6 +33,10 @@ _ITEMS = TypeAdapter(list[WorkoutItem])
 
 class NotAllowed(Exception):
     """Only the owner changes a workout (nobody changes a preset)."""
+
+
+class InvalidWorkout(ValueError):
+    """The change leaves steps that don't fit the workout's sport."""
 
 
 async def visible_owner_ids(db: AsyncSession, viewer: User) -> set[uuid.UUID]:
@@ -76,13 +81,14 @@ def _assemble(
     can_edit: bool,
     created_at,
 ) -> WorkoutRead:
-    estimate = structure.estimate(content.steps)
+    estimate = structure.estimate(content.steps, sport=content.sport)
     return WorkoutRead(
         id=id,
         source=source,
         name=content.name,
         description=content.description,
         tags=content.tags,
+        sport=content.sport,
         is_track=structure.is_track(content.steps),
         duration_s=estimate.duration_s,
         tss=estimate.tss,
@@ -100,6 +106,7 @@ def _read(workout: Workout, viewer: User, names: dict[uuid.UUID, str]) -> Workou
         name=workout.name,
         description=workout.description,
         tags=list(workout.tags or []),
+        sport=workout.sport or "cycling",
         steps=_ITEMS.validate_python(workout.steps),
     )
     return _assemble(
@@ -138,6 +145,7 @@ async def list_workouts(
     query: str | None = None,
     tag: str | None = None,
     track: bool | None = None,
+    sport: str | None = None,
     source: WorkoutSource | None = None,
     min_duration_s: float | None = None,
     max_duration_s: float | None = None,
@@ -164,6 +172,8 @@ async def list_workouts(
         if not _matches(read, query) or (tag and tag not in read.tags):
             continue
         if track is not None and read.is_track != track:
+            continue
+        if sport is not None and read.sport != sport:
             continue
         if min_duration_s is not None and read.duration_s < min_duration_s:
             continue
@@ -201,6 +211,7 @@ async def _store(db: AsyncSession, viewer: User, content: WorkoutWrite) -> Worko
         name=content.name,
         description=content.description,
         tags=list(content.tags),
+        sport=content.sport,
         steps=_stored_steps(content.steps),
     )
     db.add(workout)
@@ -224,6 +235,14 @@ async def update_workout(
     if workout.owner_user_id != viewer.id:
         raise NotAllowed
     changes = payload.model_dump(exclude_unset=True)
+    if "sport" in changes or "steps" in changes:
+        try:
+            check_sport(
+                payload.sport or workout.sport,
+                payload.steps if payload.steps is not None else _ITEMS.validate_python(workout.steps),
+            )
+        except ValueError as exc:
+            raise InvalidWorkout(str(exc)) from exc
     if "steps" in changes:
         changes["steps"] = _stored_steps(payload.steps or [])
     for field, value in changes.items():
@@ -263,8 +282,18 @@ async def duplicate_workout(db: AsyncSession, viewer: User, workout_id: uuid.UUI
         name=source.name,
         description=source.description,
         tags=list(source.tags or []),
+        sport=source.sport,
         steps=list(source.steps or []),
     )
     db.add(copy)
     await db.commit()
     return await _read_one(db, viewer, copy)
+
+
+async def workout_sport(db: AsyncSession, workout_id: uuid.UUID | None) -> str | None:
+    """The sport of a library workout or preset; None when there is none."""
+    if workout_id is None:
+        return None
+    if (preset := presets().get(workout_id)) is not None:
+        return preset.localized(None).sport
+    return await db.scalar(select(Workout.sport).where(Workout.id == workout_id))

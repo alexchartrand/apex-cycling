@@ -13,7 +13,10 @@ Intervals.icu has no nested repeats, so an outer repeat that holds one is
 unrolled. Track steps (laps, an event) end on the lap button, with an
 estimated duration so Intervals.icu can draw and score them. Power stays
 as written (% of FTP or watts): Intervals.icu applies the athlete's FTP.
-Pure.
+A run (`"type": "Run"`) writes pace as `4:30-4:40/km Pace` or `85-90% Pace`
+(of threshold speed, as Intervals.icu's pace zones) and heart rate as `70-80% LTHR` / `75% HR` (of max HR),
+which Intervals.icu applies with the athlete's own thresholds; a target in bpm
+has no token and stays in the cue text. Pure.
 """
 
 import re
@@ -61,9 +64,45 @@ def format_distance(metres: float) -> str:
     return f"{round(metres / 1000)}km" if metres >= 1000 and metres % 1000 == 0 else f"{round(metres)}mtr"
 
 
+def format_pace(seconds_per_km: float) -> str:
+    """4:30 (min:s per km)."""
+    total = round(seconds_per_km)
+    return f"{total // 60}:{total % 60:02d}"
+
+
+def _pace_token(step: WorkoutStep) -> str | None:
+    pace = step.pace
+    if pace is None:
+        return None
+    if pace.unit == "threshold_pct":
+        # Intervals.icu's % Pace is a share of threshold speed (its pace zones
+        # are Friel's 77.5 / 87.7 / 94.3 / 100…), like ours.
+        span = _number(pace.low) if pace.high is None else f"{_number(pace.low)}-{_number(pace.high)}"
+        return f"{span}% Pace"
+    if pace.high is None:
+        return f"{format_pace(pace.low)}/km Pace"
+    return f"{format_pace(pace.low)}-{format_pace(pace.high)}/km Pace"
+
+
+def _heart_rate_token(step: WorkoutStep) -> str | None:
+    target = step.heart_rate
+    if target is None or target.unit == "bpm":
+        return None
+    span = str(target.low) if target.high is None else f"{target.low}-{target.high}"
+    return f"{span}% {'LTHR' if target.unit == 'lthr_pct' else 'HR'}"
+
+
+def _bpm_text(step: WorkoutStep) -> str | None:
+    target = step.heart_rate
+    if target is None or target.unit != "bpm":
+        return None
+    return f"{target.low}" + (f"–{target.high}" if target.high is not None else "") + " bpm"
+
+
 def step_line(step: WorkoutStep, locale: str = DEFAULT_LOCALE) -> str:
     tokens = ["-"]
-    if cue := _defuse(step_cue(step, locale)):
+    cue = " – ".join(part for part in (step_cue(step, locale), _bpm_text(step)) if part)
+    if cue := _defuse(cue):
         tokens.append(cue)
     press_lap = False
     if step.duration_s is not None:
@@ -80,6 +119,9 @@ def step_line(step: WorkoutStep, locale: str = DEFAULT_LOCALE) -> str:
         unit = "%" if step.power.unit == "ftp_pct" else "w"
         span = _number(step.power.low) if step.power.high is None else f"{_number(step.power.low)}-{_number(step.power.high)}"
         tokens.append(span + unit)
+    for token in (_pace_token(step), _heart_rate_token(step)):
+        if token:
+            tokens.append(token)
     if step.cadence is not None:
         high = f"-{step.cadence.high}" if step.cadence.high is not None else ""
         tokens.append(f"{step.cadence.low}{high}rpm")
@@ -144,13 +186,14 @@ def event_payload(
     description: str | None,
     items: Sequence[WorkoutStep | RepeatBlock],
     locale: str | None,
+    sport: str | None = None,
 ) -> dict:
     text = workout_text(items, language(locale))
     if description and description.strip():
         text = f"{_free_text(description)}\n\n{text}"
     return {
         "category": "WORKOUT",
-        "type": "Ride",
+        "type": "Run" if sport == "running" else "Ride",
         "start_date_local": f"{planned_date.isoformat()}T00:00:00",
         "name": title,
         "description": text,

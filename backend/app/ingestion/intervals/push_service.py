@@ -114,6 +114,7 @@ class PlanPushService:
             description=plan.description,
             items=_ITEMS.validate_python(plan.workout),
             locale=job.locale,
+            sport=plan.sport,
         )
         digest = _hash(payload)
         if job.remote_event_id is not None and digest == job.payload_hash:

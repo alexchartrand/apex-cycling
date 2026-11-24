@@ -20,6 +20,8 @@ class Workout(UUIDPrimaryKeyMixin, TimestampMixin, Base):
     name: Mapped[str] = mapped_column(String(120))
     description: Mapped[str | None] = mapped_column(Text, nullable=True)
     tags: Mapped[list[str]] = mapped_column(JSON, default=list, server_default=text("'[]'"))
+    # cycling | running (`schemas.WorkoutSport`): decides targets, estimates and file formats.
+    sport: Mapped[str] = mapped_column(String(16), default="cycling", server_default=text("'cycling'"))
     steps: Mapped[list[dict]] = mapped_column(JSON, default=list, server_default=text("'[]'"))
     # Written by the AI coach for one of its plans and kept in the library.
     created_by_ai: Mapped[bool] = mapped_column(Boolean, default=False, server_default=false())

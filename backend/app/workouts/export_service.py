@@ -13,7 +13,7 @@ from pydantic import TypeAdapter
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.activities.metrics_service import _ftp_on, _metric_rows, athlete_timezone, local_day
+from app.activities.metrics_service import _metric_rows, athlete_timezone, local_day, thresholds_on
 from app.athletes.models import Athlete
 from app.auth.models import User
 from app.planning.models import PlannedSession
@@ -27,11 +27,14 @@ from app.workouts.schemas import WorkoutItem
 _ITEMS = TypeAdapter(list[WorkoutItem])
 
 
-async def export_context(db: AsyncSession, viewer: User, athlete: Athlete | None, day: date | None) -> ExportContext:
+async def export_context(
+    db: AsyncSession, viewer: User, athlete: Athlete | None, day: date | None, sport: str | None = None
+) -> ExportContext:
     """`day` None: today for the athlete. Cues are in the viewer's language."""
     locale = language(viewer.locale)
+    sport = sport or "cycling"
     if athlete is None:
-        return ExportContext(locale=locale)
+        return ExportContext(locale=locale, sport=sport)
     if day is None:
         day = local_day(datetime.now(timezone.utc), await athlete_timezone(db, athlete))
     board = await get_records_board(db, athlete.id)
@@ -41,13 +44,23 @@ async def export_context(db: AsyncSession, viewer: User, athlete: Athlete | None
         for start in event.start_types
         if (entry := best_entry(board, event.key, start, None)) is not None
     }
-    return ExportContext(ftp_w=_ftp_on(await _metric_rows(db, athlete.id), day), best_times_ms=best, locale=locale)
+    thresholds = thresholds_on(await _metric_rows(db, athlete.id), day)
+    return ExportContext(
+        ftp_w=thresholds.ftp_w,
+        best_times_ms=best,
+        locale=locale,
+        sport=sport,
+        threshold_pace_s_per_km=thresholds.threshold_pace_s_per_km,
+        lthr=thresholds.lthr,
+        max_hr=thresholds.max_hr,
+    )
 
 
 async def export_library_workout(
     db: AsyncSession, viewer: User, workout_id: uuid.UUID, fmt: ExportFormat, athlete: Athlete | None
 ) -> ExportFile | None:
-    """None when the viewer can't see the workout. Raises `NeedsFtp`."""
+    """None when the viewer can't see the workout. Raises `NeedsFtp`,
+    `NeedsThresholdPace`, `NotForSport`."""
     workout = await service.get_workout(db, viewer, workout_id)
     if workout is None:
         return None
@@ -57,7 +70,7 @@ async def export_library_workout(
         description=workout.description,
         tags=workout.tags,
         items=workout.steps,
-        context=await export_context(db, viewer, athlete, None),
+        context=await export_context(db, viewer, athlete, None, workout.sport),
         created=datetime.now(timezone.utc),
     )
 
@@ -65,7 +78,8 @@ async def export_library_workout(
 async def export_plan(
     db: AsyncSession, viewer: User, athlete: Athlete, plan_id: uuid.UUID, fmt: ExportFormat
 ) -> ExportFile | None:
-    """None when the plan isn't this athlete's or holds no workout. Raises `NeedsFtp`."""
+    """None when the plan isn't this athlete's or holds no workout. Raises
+    `NeedsFtp`, `NeedsThresholdPace`, `NotForSport`."""
     plan = await db.scalar(
         select(PlannedSession).where(PlannedSession.id == plan_id, PlannedSession.athlete_id == athlete.id)
     )
@@ -77,6 +91,6 @@ async def export_plan(
         description=plan.description,
         tags=[],
         items=_ITEMS.validate_python(plan.workout),
-        context=await export_context(db, viewer, athlete, plan.planned_date),
+        context=await export_context(db, viewer, athlete, plan.planned_date, plan.sport),
         created=datetime.now(timezone.utc),
     )

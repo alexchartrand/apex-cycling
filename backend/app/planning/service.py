@@ -12,7 +12,7 @@ from pydantic import TypeAdapter
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.activities.metrics_service import _ftp_on, _metric_rows, visible_conditions
+from app.activities.metrics_service import _metric_rows, thresholds_on, visible_conditions
 from app.activities.models import Activity
 from app.athletes.coaching import speaks_for_athlete
 from app.athletes.models import Athlete, CoachAthlete, CoachAthleteStatus
@@ -37,7 +37,8 @@ from app.training.models import TrainingEvent
 from app.training_plans.models import TrainingPlan
 from app.workouts import structure
 from app.workouts.schemas import WorkoutItem
-from app.workouts.service import visible_workout_ids
+from app.workouts.schemas import check_sport
+from app.workouts.service import visible_workout_ids, workout_sport
 
 _ITEMS = TypeAdapter(list[WorkoutItem])
 
@@ -99,6 +100,35 @@ async def _check_source(db: AsyncSession, viewer: User, workout_id: uuid.UUID | 
     """Raises `UnknownWorkout`."""
     if workout_id is not None and not await visible_workout_ids(db, viewer, {workout_id}):
         raise UnknownWorkout
+
+
+class WrongSport(ValueError):
+    """The workout's steps don't fit the sport it is planned as."""
+
+
+async def _plan_sport(
+    db: AsyncSession,
+    *,
+    sport: str | None,
+    source_workout_id: uuid.UUID | None,
+    training_plan_id: uuid.UUID | None,
+    workout: list | None,
+) -> str | None:
+    """What a plan's workout is: as stated, else its library workout's, else
+    its training plan's (running → running, any cycling → cycling), else
+    inferred from its steps. None without a workout. Raises `WrongSport`."""
+    if workout is None:
+        return None
+    sport = sport or await workout_sport(db, source_workout_id)
+    if sport is None and training_plan_id is not None:
+        plan_sport = await db.scalar(select(TrainingPlan.sport).where(TrainingPlan.id == training_plan_id))
+        sport = "running" if plan_sport == "running" else ("cycling" if plan_sport else None)
+    sport = sport or structure.infer_sport(workout)
+    try:
+        check_sport(sport, workout)
+    except ValueError as exc:
+        raise WrongSport(str(exc)) from exc
+    return sport
 
 
 def _stored_workout(items: list | None) -> list[dict] | None:
@@ -191,9 +221,12 @@ async def _reads(
                 description=plan.description,
                 targets=[_target_read(t, gear_labels) for t in plan.targets or []],
                 workout=workout,
-                workout_estimate=structure.estimate(workout, ftp_w=_ftp_on(metric_rows, plan.planned_date))
+                workout_estimate=structure.estimate_with(
+                    workout, plan.sport, thresholds_on(metric_rows, plan.planned_date)
+                )
                 if workout
                 else None,
+                sport=plan.sport or "cycling",
                 workout_gears=_workout_gears(workout, gears) if workout else [],
                 source_workout_id=plan.source_workout_id if plan.source_workout_id in sources else None,
                 status=PlanStatus(plan.status),
@@ -273,6 +306,13 @@ async def create_plan(
         targets=await _stored_targets(db, athlete, payload.targets),
         workout=_stored_workout(payload.workout),
         source_workout_id=payload.source_workout_id if payload.workout else None,
+        sport=await _plan_sport(
+            db,
+            sport=payload.sport,
+            source_workout_id=payload.source_workout_id,
+            training_plan_id=payload.training_plan_id,
+            workout=payload.workout,
+        ),
         training_plan_id=payload.training_plan_id,
     )
     db.add(plan)
@@ -303,6 +343,15 @@ async def update_plan(
         await _check_source(db, viewer, payload.source_workout_id)
     if "training_plan_id" in changes:
         await _check_training_plan(db, athlete, payload.training_plan_id)
+    if "workout" in changes or "sport" in changes:
+        workout = payload.workout if "workout" in changes else (_ITEMS.validate_python(plan.workout) if plan.workout else None)
+        changes["sport"] = await _plan_sport(
+            db,
+            sport=payload.sport if "sport" in changes else (None if "workout" in changes else plan.sport),
+            source_workout_id=changes.get("source_workout_id", plan.source_workout_id),
+            training_plan_id=changes.get("training_plan_id", plan.training_plan_id),
+            workout=workout,
+        )
     if "workout" in changes:
         changes["workout"] = _stored_workout(payload.workout)
         if payload.workout is None:

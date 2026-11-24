@@ -14,13 +14,18 @@ def test_the_shipped_presets_load_in_every_language():
     assert len(loaded) >= 10
     for preset in loaded.values():
         en, fr = (preset.by_locale[locale] for locale in LOCALES)
-        assert en.name != fr.name or en.name.startswith(("Sweet", "Endurance", "VO₂", "Tempo")), preset.key
+        assert en.name != fr.name or en.name.startswith(("Sweet", "Endurance", "VO₂", "Tempo", "Fartlek")), preset.key
         assert len(en.tags) == len(fr.tags), preset.key
+        assert en.sport == fr.sport, preset.key
         # Only the words differ: the same structure in both languages.
-        assert estimate(en.steps).duration_s == estimate(fr.steps).duration_s, preset.key
-        assert 10 * 60 <= estimate(en.steps).duration_s <= 3 * 3600, preset.key
+        assert estimate(en.steps, sport=en.sport).duration_s == estimate(fr.steps, sport=fr.sport).duration_s, preset.key
+        assert 10 * 60 <= estimate(en.steps, sport=en.sport).duration_s <= 3 * 3600, preset.key
     assert any(is_track(p.by_locale["en"].steps) for p in loaded.values())
     assert any(not is_track(p.by_locale["en"].steps) for p in loaded.values())
+    running = [p for p in loaded.values() if p.by_locale["en"].sport == "running"]
+    assert len(running) >= 10
+    # A run is rated by pace or RPE everywhere.
+    assert all(estimate(p.by_locale["en"].steps, sport="running").tss for p in running)
 
 
 def _write(tmp_path, entries) -> object:
