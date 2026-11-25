@@ -14,6 +14,7 @@ from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.activities.metrics_service import _metric_rows, athlete_timezone, local_day, thresholds_on
+from app.athletes.lifts import one_rms_on
 from app.athletes.models import Athlete
 from app.auth.models import User
 from app.planning.models import PlannedSession
@@ -53,6 +54,7 @@ async def export_context(
         threshold_pace_s_per_km=thresholds.threshold_pace_s_per_km,
         lthr=thresholds.lthr,
         max_hr=thresholds.max_hr,
+        one_rm_kg=await one_rms_on(db, athlete.id, day),
     )
 
 

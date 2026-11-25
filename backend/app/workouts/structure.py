@@ -11,6 +11,10 @@ A running workout's distances become time at its pace target, else at a
 share of the runner's threshold pace (`DEFAULT_THRESHOLD_PACE_S_PER_KM`
 when unknown); its intensity is the share of threshold speed (rTSS), else of
 LTHR, else the RPE's.
+
+A gym step without a time of its own lasts its sets (`GYM_SECONDS_PER_REP`
+a rep, each side for unilateral work, plus the rests); its intensity comes
+from its load (`gym_intensity`, a heuristic in the sRPE range).
 """
 
 from collections.abc import Iterator, Sequence
@@ -40,6 +44,10 @@ LTHR_FROM_MAX_HR = 0.9
 # What an open step (ends on the lap button) counts for where a step needs
 # a length — Intervals.icu, trainer files.
 OPEN_STEP_S = 60
+# Gym: a rep with its set-up takes about this long; a load in kg with no
+# 1RM to compare with counts as a moderate session.
+GYM_SECONDS_PER_REP = 4.0
+GYM_KG_INTENSITY = 0.65
 
 
 def expand(items: Sequence[WorkoutStep | RepeatBlock | InnerRepeat]) -> Iterator[WorkoutStep]:
@@ -89,6 +97,9 @@ def step_duration_s(
     """None for an open step."""
     if step.duration_s is not None:
         return float(step.duration_s)
+    if step.sets is not None and step.reps is not None:
+        per_set = step.reps * (2 if step.per_side else 1) * GYM_SECONDS_PER_REP
+        return step.sets * per_set + (step.sets - 1) * (step.rest_s or 0)
     distance = step_distance_m(step, track_length_m)
     if distance is None:
         return None
@@ -128,6 +139,21 @@ def _hr_intensity(step: WorkoutStep, lthr: float | None, max_hr: float | None) -
     return (bpm[0] + bpm[1]) / 2 / threshold
 
 
+def gym_intensity(step: WorkoutStep) -> float | None:
+    """A gym load as an intensity factor: 0.55 at 50 % of 1RM or less up to
+    0.80 at 95 % or more; 5 reps in reserve 0.60 up to 0.80 at failure;
+    kilograms (no 1RM here) `GYM_KG_INTENSITY`."""
+    if step.load is None:
+        return None
+    value = step.load.mid()
+    if step.load.unit == "one_rm_pct":
+        share = min(max((value - 50) / 45, 0.0), 1.0)
+        return round(0.55 + 0.25 * share, 3)
+    if step.load.unit == "rir":
+        return round(0.80 - 0.04 * min(value, 5), 3)
+    return GYM_KG_INTENSITY
+
+
 def estimate(
     items: Sequence[WorkoutStep | RepeatBlock | InnerRepeat],
     *,
@@ -157,9 +183,13 @@ def estimate(
         if pace is None and running and step.pace is not None and threshold_pace_s_per_km is None:
             pace = step.pace.speed_fractions(DEFAULT_THRESHOLD_PACE_S_PER_KM)
         hr = _hr_intensity(step, lthr, max_hr)
+        gym = gym_intensity(step)
         if fractions is not None or pace is not None:
             low, high = fractions or pace
             intensity = (low + high) / 2
+            tss += training_stress_score(duration, intensity, 1.0)
+        elif gym is not None:
+            intensity = gym
             tss += training_stress_score(duration, intensity, 1.0)
         elif hr is not None:
             intensity = hr
@@ -224,5 +254,9 @@ def estimate_with(
 
 
 def infer_sport(items: Sequence[WorkoutStep | RepeatBlock | InnerRepeat]) -> str:
-    """Running for a step tree with a pace target, else cycling."""
-    return "running" if any(step.pace is not None for step in expand(items)) else "cycling"
+    """Strength for a tree with a gym exercise, running for one with a pace
+    target, else cycling."""
+    steps = list(expand(items))
+    if any(step.is_gym for step in steps):
+        return "strength"
+    return "running" if any(step.pace is not None for step in steps) else "cycling"

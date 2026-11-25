@@ -7,7 +7,8 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.activities.metrics_service import refresh_tss
 from app.athletes.coaching import speaks_for_athlete
-from app.athletes.models import Athlete, AthleteMetric
+from app.athletes.lifts import LiftRead, LiftWrite, lift_history, record_lift
+from app.athletes.models import Athlete, AthleteLift, AthleteMetric
 from app.athletes.schemas import (
     AthleteMetricRead,
     AthleteMetricWrite,
@@ -139,4 +140,39 @@ async def delete_metric(
         raise HTTPException(status.HTTP_404_NOT_FOUND, "Measurement not found")
     await db.delete(row)
     await refresh_tss(db, athlete)
+    await db.commit()
+
+
+@router.get("/{athlete_id}/lifts", response_model=list[LiftRead])
+async def list_lifts(
+    athlete: Athlete = Depends(require_athlete_access),
+    db: AsyncSession = Depends(get_db),
+) -> list[AthleteLift]:
+    """Every recorded 1RM, newest first; the latest per lift is the one in force."""
+    return await lift_history(db, athlete.id)
+
+
+@router.post("/{athlete_id}/lifts", response_model=LiftRead, status_code=status.HTTP_201_CREATED)
+async def record_lift_route(
+    payload: LiftWrite,
+    athlete: Athlete = Depends(require_athlete_editor),
+    db: AsyncSession = Depends(get_db),
+) -> AthleteLift:
+    """A 1RM, or a set (kg × reps, reps in reserve) the 1RM is estimated from."""
+    row = await record_lift(db, athlete.id, payload)
+    await db.commit()
+    await db.refresh(row)
+    return row
+
+
+@router.delete("/{athlete_id}/lifts/{lift_id}", status_code=status.HTTP_204_NO_CONTENT)
+async def delete_lift(
+    lift_id: uuid.UUID,
+    athlete: Athlete = Depends(require_athlete_editor),
+    db: AsyncSession = Depends(get_db),
+) -> None:
+    row = await db.get(AthleteLift, lift_id)
+    if row is None or row.athlete_id != athlete.id:
+        raise HTTPException(status.HTTP_404_NOT_FOUND, "Lift not found")
+    await db.delete(row)
     await db.commit()

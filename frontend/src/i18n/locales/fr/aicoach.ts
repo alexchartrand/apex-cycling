@@ -74,6 +74,7 @@ export default {
     forPlan: "Plan d'entraînement :",
     goal: "Objectif :",
     race: "Course :",
+    strengthGoals: "Objectifs en musculation :",
     racePriority: "priorité {{priority}}",
     replaced: "Écrite pour ce plan auparavant, remplacée par ce programme",
     raceNote: "Accepter l'ajoute à votre saison et fixe cet objectif.",

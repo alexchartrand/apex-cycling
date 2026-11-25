@@ -2,8 +2,10 @@ import { paceText, parsePace, type Formatters } from "../../i18n/format";
 import { parseTimeInput, timeToInput } from "../records/timeInput";
 import { EVENT_START_TYPES, STANDARD_EVENT_KEYS, type StandardEventKey } from "../records/types";
 import {
+  LIFT_KEYS,
   isRepeat,
   type InnerRepeat,
+  type LiftKey,
   type StepKind,
   type Workout,
   type WorkoutItem,
@@ -35,6 +37,14 @@ export const LIMITS = {
   count: { min: 2, max: 50 },
   chainring: { min: 10, max: 100 },
   cog: { min: 5, max: 60 },
+  /** Gym. */
+  sets: { min: 1, max: 20 },
+  reps: { min: 1, max: 100 },
+  oneRmPct: { min: 20, max: 110 },
+  kg: { min: 0.5, max: 500 },
+  rir: { min: 0, max: 5 },
+  restS: 900,
+  tempo: 80,
   stepsPerRepeat: 20,
   topLevelItems: 50,
   structureSize: 100,
@@ -42,7 +52,8 @@ export const LIMITS = {
   tagLength: 30,
 } as const;
 
-export type LengthMode = "time" | "distance" | "laps" | "open";
+/** "sets": a gym exercise, as long as its sets, reps and rests. */
+export type LengthMode = "time" | "distance" | "laps" | "open" | "sets";
 
 export type DraftStep = {
   id: string;
@@ -75,6 +86,18 @@ export type DraftStep = {
   targetTime: string;
   chainring: string;
   cog: string;
+  /** Gym. */
+  lift: "" | LiftKey;
+  sets: string;
+  reps: string;
+  perSide: boolean;
+  /** "" = no load (bodyweight). */
+  loadUnit: "" | "one_rm_pct" | "kg" | "rir";
+  loadLow: string;
+  loadHigh: string;
+  /** Typed like a duration ("2:00", "90"). */
+  rest: string;
+  tempo: string;
 };
 
 export type DraftRepeat = { id: string; type: "repeat"; count: string; steps: DraftNode[] };
@@ -94,8 +117,16 @@ export type StepField =
   | "paceHigh"
   | "hrLow"
   | "hrHigh"
-  /** A lap, event or gear in a running workout, or a pace in a ride. */
+  /** A lap, event or gear in a running workout, a pace in a ride, an exercise outside the gym. */
   | "sport"
+  | "sets"
+  | "reps"
+  | "loadLow"
+  | "loadHigh"
+  /** A % of 1RM load without its lift. */
+  | "lift"
+  | "rest"
+  | "tempo"
   | "targetTime"
   | "gear"
   | "count"
@@ -185,7 +216,21 @@ export function newStep(kind: StepKind = "work", duration = "5:00"): DraftStep {
     targetTime: "",
     chainring: "",
     cog: "",
+    lift: "",
+    sets: "",
+    reps: "",
+    perSide: false,
+    loadUnit: "",
+    loadLow: "",
+    loadHigh: "",
+    rest: "",
+    tempo: "",
   };
+}
+
+/** A gym exercise: 3 × 8, 2 min between sets. */
+export function newExercise(): DraftStep {
+  return { ...newStep("work", ""), lengthMode: "sets", sets: "3", reps: "8", rest: "2:00" };
 }
 
 export function newRepeat(): DraftRepeat {
@@ -204,7 +249,8 @@ type Fmt = Pick<Formatters, "seconds" | "lapTime" | "language">;
 
 function stepDraft(step: WorkoutStep, fmt: Fmt): DraftStep {
   const decimal = fmt.language === "fr" ? "," : ".";
-  const lengthMode: LengthMode = step.duration_s != null ? "time" : step.distance_m != null ? "distance" : step.laps != null ? "laps" : "open";
+  const lengthMode: LengthMode =
+    step.duration_s != null ? "time" : step.distance_m != null ? "distance" : step.laps != null ? "laps" : step.reps != null ? "sets" : "open";
   return {
     ...newStep(step.kind ?? "work", ""),
     label: step.label ?? "",
@@ -230,6 +276,15 @@ function stepDraft(step: WorkoutStep, fmt: Fmt): DraftStep {
     targetTime: step.target_time_ms != null ? timeToInput(step.target_time_ms, fmt) : "",
     chainring: numberText(step.gear?.chainring_teeth, decimal),
     cog: numberText(step.gear?.cog_teeth, decimal),
+    lift: (LIFT_KEYS as readonly string[]).includes(step.lift ?? "") ? (step.lift as LiftKey) : "",
+    sets: numberText(step.sets, decimal),
+    reps: numberText(step.reps, decimal),
+    perSide: step.per_side === true,
+    loadUnit: step.load?.unit ?? "",
+    loadLow: numberText(step.load?.low, decimal),
+    loadHigh: numberText(step.load?.high, decimal),
+    rest: step.rest_s ? durationToInput(step.rest_s) : "",
+    tempo: step.tempo ?? "",
   };
 }
 
@@ -350,7 +405,7 @@ function paceValue(unit: DraftStep["paceUnit"], text: string): number | null {
   return unit === "s_per_km" ? (parsePace(text) ?? NaN) : parseNumber(text);
 }
 
-/** A gym step is timed or open, with heart rate and RPE only (backend `check_sport`). */
+/** What a gym step can't hold: distances, laps, events, gears, power, cadence (backend `check_sport`). */
 function strengthMisfit(step: DraftStep): boolean {
   return (
     step.lengthMode === "distance" ||
@@ -364,8 +419,43 @@ function strengthMisfit(step: DraftStep): boolean {
   );
 }
 
+/** Any gym field filled in. */
+export function hasGymFields(step: DraftStep): boolean {
+  return (
+    step.lengthMode === "sets" ||
+    step.lift !== "" ||
+    step.sets.trim() !== "" ||
+    step.reps.trim() !== "" ||
+    step.perSide ||
+    step.loadUnit !== "" ||
+    step.rest.trim() !== "" ||
+    step.tempo.trim() !== ""
+  );
+}
+
+function gymErrors(step: DraftStep): StepField[] {
+  const errors: StepField[] = [];
+  const sets = parseNumber(step.sets);
+  const reps = parseNumber(step.reps);
+  if ((step.lengthMode === "sets" || sets != null) && !inRange(sets, LIMITS.sets.min, LIMITS.sets.max, true)) errors.push("sets");
+  if ((step.lengthMode === "sets" || reps != null || step.loadUnit === "rir") && !inRange(reps, LIMITS.reps.min, LIMITS.reps.max, true)) errors.push("reps");
+  if (step.loadUnit !== "") {
+    const { min, max } = step.loadUnit === "one_rm_pct" ? LIMITS.oneRmPct : step.loadUnit === "kg" ? LIMITS.kg : LIMITS.rir;
+    const low = parseNumber(step.loadLow);
+    const high = parseNumber(step.loadHigh);
+    if (!inRange(low, min, max)) errors.push("loadLow");
+    else if (high != null && !inRange(high, low!, max)) errors.push("loadHigh");
+    if (step.loadUnit === "one_rm_pct" && step.lift === "") errors.push("lift");
+  }
+  if (step.rest.trim() !== "" && step.rest.trim() !== "0" && !inRange(parseDuration(step.rest), 1, LIMITS.restS)) errors.push("rest");
+  if (step.tempo.length > LIMITS.tempo) errors.push("tempo");
+  return errors;
+}
+
 function stepErrors(step: DraftStep, sport: WorkoutSport): StepField[] {
   const errors: StepField[] = [];
+  if (sport !== "strength" && hasGymFields(step)) errors.push("sport");
+  if (sport === "strength") errors.push(...gymErrors(step));
   if (sport === "running" && (step.lengthMode === "laps" || step.eventKey !== "" || step.chainring.trim() !== "" || step.cog.trim() !== "")) errors.push("sport");
   if (sport !== "running" && step.paceUnit !== "") errors.push("sport");
   if (sport === "strength" && strengthMisfit(step)) errors.push("sport");
@@ -443,12 +533,29 @@ export function hasErrors(errors: DraftErrors): boolean {
   return errors.name === true || errors.tags === true || errors.steps != null || Object.keys(errors.nodes).length > 0;
 }
 
+/** The gym fields that are set, only those (a ride's steps stay as they always were). */
+function gymPayload(step: DraftStep): Partial<WorkoutStep> {
+  const out: Partial<WorkoutStep> = {};
+  const sets = parseNumber(step.sets);
+  const reps = parseNumber(step.reps);
+  if (step.lift !== "") out.lift = step.lift;
+  if (sets != null) out.sets = sets;
+  if (reps != null) out.reps = reps;
+  if (step.perSide) out.per_side = true;
+  if (step.loadUnit !== "") out.load = { unit: step.loadUnit, low: parseNumber(step.loadLow)!, high: parseNumber(step.loadHigh) };
+  const rest = step.rest.trim() === "0" ? 0 : parseDuration(step.rest);
+  if (rest != null) out.rest_s = rest;
+  if (step.tempo.trim() !== "") out.tempo = step.tempo.trim();
+  return out;
+}
+
 function stepPayload(step: DraftStep): WorkoutStep {
   const number = (text: string) => parseNumber(text);
   const powerHigh = number(step.powerHigh);
   const cadenceLow = number(step.cadenceLow);
   const chainring = number(step.chainring);
   return {
+    ...gymPayload(step),
     kind: step.kind,
     label: step.label.trim() || null,
     notes: step.notes.trim() || null,

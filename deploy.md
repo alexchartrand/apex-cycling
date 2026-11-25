@@ -91,6 +91,20 @@ commit), `git describe --tags` shows `v1.1.0-2-g…` — you deployed more than 
 tag. Either deploy the tag exactly (`git checkout v1.1.0 && scripts/deploy.sh --no-pull`,
 then `git switch master` so the next `deploy.sh` can pull again), or tag the new head.
 
+#### One-time steps for a release
+
+Some releases need a command run once after `deploy.sh` succeeds, for example to
+rebuild derived data from rows that are already stored. Run each step listed
+below for the release you deploy, and for any release you skipped. Each step is
+safe to run again.
+
+| First release with | Run once after deploying | Why |
+| --- | --- | --- |
+| Running support (migrations 0032–0035) | `scripts/compose.sh exec backend python -m app.activities.cli reclassify` then `scripts/compose.sh exec backend python -m app.activities.cli recompute-metrics` | `reclassify` re-reads the original files, so runs recorded before the release become running, trail running or treadmill activities. `recompute-metrics` then rebuilds every recording's grade-adjusted pace, best efforts and training stress from the stored streams. The order matters: training stress depends on the type. Cadence of runs imported before the release stays per leg. |
+
+Both commands take `--athlete <id>` to limit them to one athlete. Without it they
+go through every recording, which can take a few minutes on a large history.
+
 ### 4. Verify
 
 ```bash
@@ -131,6 +145,7 @@ git tag -a vX.Y.Z -m "vX.Y.Z: <summary>" && git push origin master vX.Y.Z
 
 # server
 ssh ubuntu@apex-cycling.net 'cd /opt/apex-cycling && git fetch --tags && scripts/deploy.sh && git describe --tags'
+# + any one-time steps for this release (section 3)
 
 # dev machine
 cd e2e && E2E_BASE_URL=https://apex-cycling.net E2E_EDGE=1 npm test

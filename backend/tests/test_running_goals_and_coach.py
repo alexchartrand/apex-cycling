@@ -70,8 +70,8 @@ async def test_the_coach_dashboard_follows_running_goals(client, db_session):
 
 
 def test_running_rules_only_for_runners():
-    assert "Running (runs" not in prompts.system_prompt("chat", locale="en", brief_json="{}")
-    assert "Running (runs" in prompts.system_prompt("chat", locale="en", brief_json="{}", running=True)
+    assert "Running (runs" not in prompts.system_prompt("chat", locale="en", brief_json="{}", sports={"cycling"})
+    assert "Running (runs" in prompts.system_prompt("chat", locale="en", brief_json="{}", sports={"running"})
 
 
 async def test_a_runner_gets_running_rules_and_numbers_and_running_races_become_goals(client, db_session, mistral_on, llm):  # noqa: F811

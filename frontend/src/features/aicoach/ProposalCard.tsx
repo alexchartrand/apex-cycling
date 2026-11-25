@@ -82,6 +82,7 @@ function ItemRow({ item, expanded }: { item: ProposalItem; expanded: boolean }) 
 export function ProposalCard({ athleteId, proposal, compact = false }: { athleteId: string; proposal: Proposal; compact?: boolean }) {
   const { t } = useTranslation("aicoach");
   const { t: tr } = useTranslation("records");
+  const { t: tp } = useTranslation("trainingPlans");
   const fmt = useFormat();
   const decide = useDecideProposal(athleteId);
   const [expanded, setExpanded] = useState(false);
@@ -91,6 +92,7 @@ export function ProposalCard({ athleteId, proposal, compact = false }: { athlete
   const overHours = proposal.warnings.filter((w) => w.startsWith("over_hours:")).map((w) => w.slice("over_hours:".length));
   const shortOutline = proposal.warnings.some((w) => warningKey(w) === "outline_short");
   const race = proposal.race;
+  const gymGoals = proposal.plan?.strength_goals ?? proposal.strength_goals ?? [];
 
   return (
     <article className="ai-proposal" aria-label={t("proposal.label")}>
@@ -112,6 +114,11 @@ export function ProposalCard({ athleteId, proposal, compact = false }: { athlete
         </p>
       )}
       <Markdown text={proposal.summary} />
+      {gymGoals.length > 0 && (
+        <p className="ai-proposal__goal">
+          <strong>{t("proposal.strengthGoals")}</strong> {gymGoals.map((goal) => tp(`strengthGoals.${goal}`)).join(" · ")}
+        </p>
+      )}
       {proposal.goal && (
         <p className="ai-proposal__goal">
           <strong>{t("proposal.goal")}</strong> {proposal.goal}

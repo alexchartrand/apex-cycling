@@ -7,6 +7,7 @@ import { useCurrentUser } from "../features/auth/useAuth";
 import { NotificationSettings } from "../features/notifications/NotificationSettings";
 import { AccountSettings } from "../features/settings/AccountSettings";
 import { PrivacySettings } from "../features/settings/PrivacySettings";
+import { LiftsSettings } from "../features/settings/LiftsSettings";
 import { PhysiologySettings } from "../features/settings/PhysiologySettings";
 import { ProfileSettings } from "../features/settings/ProfileSettings";
 import { SportsSettings } from "../features/settings/SportsSettings";
@@ -51,7 +52,12 @@ export function SettingsPage() {
                 )}
               </TabPanel>
               <TabPanel value="physiology">
-                {athlete.data && <PhysiologySettings athleteId={athlete.data.id} />}
+                {athlete.data && (
+                  <div className="settings__stack">
+                    <PhysiologySettings athleteId={athlete.data.id} />
+                    <LiftsSettings athleteId={athlete.data.id} />
+                  </div>
+                )}
               </TabPanel>
               <TabPanel value="privacy">
                 {athlete.data && user && <PrivacySettings athlete={athlete.data} user={user} />}

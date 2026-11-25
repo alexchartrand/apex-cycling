@@ -74,6 +74,16 @@ def call(name: str, args: dict, call_id: str = "c1") -> LlmReply:
     )
 
 
+async def _interviewed(client, base: str, llm, **start) -> str:
+    """Starts an intake (the coach's questions: no proposal on the opening turn) and
+    returns the conversation id, with `llm.calls` emptied for the turn under test."""
+    llm.script = [say("Quelques questions d'abord ?")]
+    opened = await client.post(f"{base}/conversations", json={"kind": "intake", **start})
+    assert opened.status_code == 201, opened.text
+    llm.calls.clear()
+    return opened.json()["conversation_id"]
+
+
 def _workout(minutes: int = 60) -> dict:
     return {
         "name": "Endurance",
@@ -581,13 +591,14 @@ async def test_a_new_program_replaces_the_previous_ai_programs_upcoming_sessions
         await session.commit()
         track_id = str(track.id)
 
+    conversation_id = await _interviewed(client, base, llm, content="Nouveau programme")
     llm.script = [
         call("propose_changes", {"summary": "New program", "goal": "1 km", "training_plan_id": track_id,
                                  "ops": [{"op": "create", "date": _future(3), "title": "New", "workout": _workout(45)}]}),
         say("Voici."),
     ]
-    turn = await client.post(f"{base}/conversations", json={"kind": "intake", "content": "Nouveau programme"})
-    assert turn.status_code == 201, turn.text
+    turn = await client.post(f"{base}/conversations/{conversation_id}/messages", json={"content": "Rien à ajouter"})
+    assert turn.status_code == 200, turn.text
     told = json.loads(llm.calls[0 + 1]["messages"][-1]["content"])
     assert told["ok"] and told["replaces"].startswith("2 upcoming sessions")
     proposal = turn.json()["messages"][-1]["proposal"]
@@ -623,21 +634,23 @@ async def test_an_intake_without_a_plan_is_refused_and_an_intake_from_a_plan_bui
     )
     assert created.status_code == 201, created.text
     plan_id = created.json()["id"]
+    conversation_id = await _interviewed(client, base, llm, content="Plan")
     llm.script = [
         call("propose_changes", {"summary": "x", "ops": [{"op": "create", "date": _future(2), "title": "E", "workout": _workout(30)}]}),
         say("Oups."),
     ]
-    await client.post(f"{base}/conversations", json={"kind": "intake", "content": "Plan"})
+    await client.post(f"{base}/conversations/{conversation_id}/messages", json={"content": "C'est tout"})
     told = json.loads(llm.calls[1]["messages"][-1]["content"])
     assert told["ok"] is False and any("a new program needs plan" in e for e in told["errors"])
 
+    conversation_id = await _interviewed(client, base, llm, training_plan_id=plan_id)
     llm.script = [
         call("propose_changes", {"summary": "Route", "ops": [{"op": "create", "date": _future(2), "title": "E", "workout": _workout(30)}]}),
         say("Voici."),
     ]
-    turn = await client.post(f"{base}/conversations", json={"kind": "intake", "training_plan_id": plan_id})
-    assert turn.status_code == 201, turn.text
-    assert '"this_conversation_plan_id"' in llm.calls[2]["messages"][0]["content"]
+    turn = await client.post(f"{base}/conversations/{conversation_id}/messages", json={"content": "Rien à ajouter"})
+    assert turn.status_code == 200, turn.text
+    assert '"this_conversation_plan_id"' in llm.calls[0]["messages"][0]["content"]
     proposal = turn.json()["messages"][-1]["proposal"]
     assert proposal["training_plan_id"] == plan_id and proposal["training_plan_name"] == "Route"
     assert (await client.post(f"{base}/proposals/{proposal['id']}/accept")).status_code == 200
@@ -664,13 +677,14 @@ async def test_the_athletes_own_plan_keeps_its_goal_and_no_race_is_tied_to_it(cl
     ).json()["id"]
     race_day = _future(30)
     await client.post(f"/athletes/{athlete_id}/competitions", json={"name": "Classique", "competition_date": race_day})
+    conversation_id = await _interviewed(client, base, llm, training_plan_id=plan_id)
     llm.script = [
         call("propose_changes", {"summary": "Power", "goal": "Flying 200", "race": {"name": "Classique", "date": race_day, "priority": "A"},
                                  "ops": [{"op": "create", "date": _future(2), "title": "E", "workout": _workout(30)}]}),
         say("Voici."),
     ]
-    turn = await client.post(f"{base}/conversations", json={"kind": "intake", "training_plan_id": plan_id})
-    assert turn.status_code == 201, turn.text
+    turn = await client.post(f"{base}/conversations/{conversation_id}/messages", json={"content": "Rien à ajouter"})
+    assert turn.status_code == 200, turn.text
     brief = llm.calls[0]["messages"][0]["content"]
     assert '"race":null' in brief and '"time_goal":null' in brief
     proposal = turn.json()["messages"][-1]["proposal"]
@@ -860,3 +874,59 @@ def test_history_trim_keeps_the_current_turn_whole():
     older = [message("user", 0), message("assistant", 1)] * 30 + [message("user", 60)]
     sent = _trim(older, turn_start=len(older) - 1)
     assert sent[0]["role"] == "user" and len(sent) <= HISTORY_MESSAGES
+
+
+async def test_an_intake_always_opens_with_the_interview(client, db_session, mistral_on, llm):
+    """However complete the brief, the coach asks first: no propose_changes on the
+    opening turn, even when the athlete's first message asks for the plan."""
+    athlete_id = await _ready(client, db_session)
+    base = f"/athletes/{athlete_id}/ai-coach"
+    llm.script = [say("Avant de vous proposer un plan : quels jours êtes-vous disponible ? Autre chose à ajuster ?")]
+    turn = await client.post(f"{base}/conversations", json={"kind": "intake", "content": "Fais-moi le plan direct"})
+    assert turn.status_code == 201, turn.text
+    opening = llm.calls[0]
+    assert "propose_changes" not in [tool["function"]["name"] for tool in opening["tools"]]
+    assert '"intake_opening":true' in opening["messages"][0]["content"]
+
+    llm.script = [say("Merci, je prépare le plan.")]
+    await client.post(f"{base}/conversations/{turn.json()['conversation_id']}/messages", json={"content": "Lundi et jeudi"})
+    answered = llm.calls[1]
+    assert "propose_changes" in [tool["function"]["name"] for tool in answered["tools"]]
+    assert '"intake_opening"' not in answered["messages"][0]["content"]
+
+    # A chat isn't an interview: it may propose from its first message.
+    llm.script = [say("D'accord.")]
+    await client.post(f"{base}/conversations", json={"content": "Décale ma séance de demain"})
+    assert "propose_changes" in [tool["function"]["name"] for tool in llm.calls[2]["tools"]]
+
+
+async def test_the_gym_goals_agreed_in_the_intake_go_on_the_plan(client, db_session, mistral_on, llm):
+    athlete_id = await _ready(client, db_session)
+    base = f"/athletes/{athlete_id}/ai-coach"
+    plan_id = (
+        await client.post(
+            f"/athletes/{athlete_id}/training-plans",
+            json={"name": "Sprint", "sport": "track_cycling", "start_date": _future(1), "end_date": _future(60)},
+        )
+    ).json()["id"]
+    conversation_id = await _interviewed(client, base, llm, training_plan_id=plan_id)
+    llm.script = [
+        call("propose_changes", {"summary": "Sprint", "strength_goals": ["max_strength", "nope"],
+                                 "ops": [{"op": "create", "date": _future(2), "title": "E", "workout": _workout(30)}]}),
+        call("propose_changes", {"summary": "Sprint", "strength_goals": ["max_strength", "start_explosiveness"],
+                                 "ops": [{"op": "create", "date": _future(2), "title": "E", "workout": _workout(30)}]}, "c2"),
+        say("Voici."),
+    ]
+    turn = await client.post(f"{base}/conversations/{conversation_id}/messages", json={"content": "Oui, force max puis départs"})
+    assert turn.status_code == 200, turn.text
+    refused = json.loads(llm.calls[1]["messages"][-1]["content"])
+    assert refused["ok"] is False
+    proposal = turn.json()["messages"][-1]["proposal"]
+    assert proposal["strength_goals"] == ["max_strength", "start_explosiveness"]
+    # Not set before the athlete accepts.
+    plan = (await client.get(f"/athletes/{athlete_id}/training-plans/{plan_id}")).json()
+    assert plan["strength_goals"] == []
+    assert (await client.post(f"{base}/proposals/{proposal['id']}/accept")).status_code == 200
+    plan = (await client.get(f"/athletes/{athlete_id}/training-plans/{plan_id}")).json()
+    assert plan["strength_goals"] == ["max_strength", "start_explosiveness"]
+    assert plan["author"] == "athlete"

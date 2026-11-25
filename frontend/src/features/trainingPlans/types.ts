@@ -79,6 +79,8 @@ export interface TrainingPlan {
   goal: PlanGoal | null;
   race: PlanRace | null;
   hours_per_week: number | null;
+  /** What the plan's gym work is for, by priority (`STRENGTH_GOALS`); empty = no gym. */
+  strength_goals?: StrengthGoal[];
   phases: Phase[];
   weeks: OutlineWeek[];
   /** Index into `phases` of the one today falls in. */
@@ -100,6 +102,26 @@ export interface TrainingPlanWrite {
   goal_id: string | null;
   competition_id: string | null;
   hours_per_week: number | null;
+  strength_goals?: StrengthGoal[];
   phases: Phase[];
   weeks?: OutlineWeek[];
 }
+
+/** Backend `training_plans/strength_goals.py` (keys never renamed). */
+export const STRENGTH_GOALS = [
+  "max_strength",
+  "peak_power",
+  "start_explosiveness",
+  "running_speed",
+  "running_economy",
+  "strength_endurance",
+  "hypertrophy",
+  "general_base",
+  "injury_prevention",
+  "core_stability",
+  "mobility",
+  "bone_health",
+  "return_to_training",
+  "maintenance",
+] as const;
+export type StrengthGoal = (typeof STRENGTH_GOALS)[number];

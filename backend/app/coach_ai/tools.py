@@ -17,6 +17,7 @@ from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.activities.fusion_service import add_activity_metrics_to_efforts
+from app.athletes.lifts import LiftWrite, record_lift
 from app.athletes.models import Athlete
 from app.coach_ai import context
 from app.coach_ai.models import AiCoachProfile, AiProposal, ProposalKind, ProposalStatus
@@ -24,6 +25,8 @@ from app.coach_ai.proposals import athlete_user, create_proposal
 from app.coach_ai.schemas import PROFILE_FIELDS, CoachProfile
 from app.db.base import utcnow
 from app.training.service import get_session_efforts
+from app.training_plans.strength_goals import STRENGTH_GOALS
+from app.workouts.lifts import LIFT_KEYS
 from app.workouts.service import get_workout, list_workouts
 
 logger = logging.getLogger("coach_ai.tools")
@@ -88,9 +91,10 @@ READ_TOOLS = [
     ),
     _fn(
         "list_workouts",
-        "The athlete's workout library and the built-in presets: id, name, sport (cycling/running), tags, "
-        "minutes, TSS, track or not. Optional text search and sport filter.",
-        {"search": {"type": "string"}, "sport": {"type": "string", "enum": ["cycling", "running"]}},
+        "The athlete's workout library and the built-in presets: id, name, sport (cycling/running/strength), tags, "
+        "minutes, TSS, track or not. Optional text search and sport filter. References and ideas: you normally "
+        "write each session's workout yourself.",
+        {"search": {"type": "string"}, "sport": {"type": "string", "enum": ["cycling", "running", "strength"]}},
     ),
     _fn("get_workout", "One library workout or preset with its step tree.", {"workout_id": {"type": "string"}}, ["workout_id"]),
 ]
@@ -100,7 +104,9 @@ PROFILE_TOOL = _fn(
     "Store what the athlete told you about themself (only the fields you learnt). A plan's goal, dates and "
     "weekly hours are not stored here: they go in propose_changes' plan. Fields: available_days and track_days "
     "(ISO weekdays 1=Mon…7=Sun), max_weekday_minutes, max_weekend_minutes, experience (text), "
-    "injuries (text, 'none' if none), gym (bool), gym_details (equipment, lifting experience, current lifts: 1RM or recent heavy sets), indoor_trainer (bool), "
+    "injuries (text, 'none' if none), gym (bool), gym_details (equipment, lifting experience), "
+    "lifts (list, stored as dated 1RMs: {\"lift\": key, \"one_rm_kg\"} for a known 1RM, or {\"lift\", \"kg\", \"reps\" (≤ 10), "
+    "\"rir\"?} for a recent set, from which the 1RM is estimated; keys: " + ", ".join(LIFT_KEYS) + "), indoor_trainer (bool), "
     "power_meter (bool), running_km_per_week, longest_run_km, treadmill (bool), heart_rate_monitor (bool), "
     "other (text).",
     {"fields": {"type": "object"}},
@@ -110,16 +116,18 @@ PROFILE_TOOL = _fn(
 PROPOSE_TOOL = _fn(
     "propose_changes",
     "Propose changes to the calendar. Nothing changes until the athlete accepts. ops is a list of "
-    '{"op":"create","date","title","description"?, and either "workout_id" (library/preset) or "workout":'
-    '{"name","description"?,"sport"?:"cycling"|"running","steps":[…],"save_to_library"?}} | {"op":"update","plan_id", any of date/title/'
+    '{"op":"create","date","title","description"?, and either "workout": '
+    '{"name","description"?,"sport"?:"cycling"|"running"|"strength","steps":[…],"save_to_library"?} (the usual way) '
+    'or "workout_id" (a library workout the athlete or their coach asked for)} | {"op":"update","plan_id", any of date/title/'
     'description/workout_id/workout} | {"op":"skip","plan_id","reason"?} | {"op":"delete","plan_id","reason"?}. '
     "Every session belongs to a training plan. For a new plan give plan = "
     '{"name","sport":"cycling"|"track_cycling"|"running","start_date"?,"end_date"?,"goal_text"?,"goal_date"?,'
-    '"hours_per_week"?,"phases"?:[{"kind":"base"|"build"|"peak"|"taper"|"race"|"recovery"|"transition",'
+    '"hours_per_week"?,"strength_goals"?:[up to 3 of ' + ", ".join(STRENGTH_GOALS) + ' by priority],"phases"?:[{"kind":"base"|"build"|"peak"|"taper"|"race"|"recovery"|"transition",'
     '"start","end","focus"?,"hours"?}]}; to work on an existing plan give training_plan_id instead '
-    "(the brief's training_plans; a plan with by=coach can't be changed). A create op may name another plan "
+    "(the brief's training_plans; a plan with by=coach can't be changed), with strength_goals (same keys) when the "
+    "gym goals agreed with the athlete differ from the plan's. A create op may name another plan "
     "with its own training_plan_id. "
-    "For a new program also give goal, race and outline (weeks not yet detailed, up to and including the race week: "
+    "For a new program also give goal, race and outline (one entry per week from the program's first week, the detailed ones included, up to and including the race week: "
     '[{"week_start":"YYYY-MM-DD (a Monday)","focus","hours"?,"notes"?}]). '
     'race = {"name","date","priority":"A"|"B"|"C","location"?,"event_key"?,"start_type"?,"target_time_ms"?}: '
     "on Accept it goes on the athlete's season calendar (taper countdown) and, with event, start and time "
@@ -130,6 +138,7 @@ PROPOSE_TOOL = _fn(
         "ops": {"type": "array", "items": {"type": "object"}},
         "plan": {"type": "object"},
         "training_plan_id": {"type": "string"},
+        "strength_goals": {"type": "array", "items": {"type": "string"}},
         "goal": {"type": "string"},
         "race": {"type": "object"},
         "outline": {"type": "array", "items": {"type": "object"}},
@@ -260,6 +269,13 @@ async def _save_profile(ctx: ToolContext, args: dict) -> object:
     fields = args.get("fields")
     if not isinstance(fields, dict):
         return {"error": "fields must be an object"}
+    fields = dict(fields)
+    lifts = fields.pop("lifts", None)
+    saved_lifts = await _save_lifts(ctx, lifts) if lifts is not None else None
+    if isinstance(saved_lifts, dict) and "error" in saved_lifts:
+        return saved_lifts
+    if not fields:
+        return {"saved": ["lifts"], "lifts": saved_lifts}
     unknown = sorted(set(fields) - set(PROFILE_FIELDS))
     row = await ctx.db.scalar(select(AiCoachProfile).where(AiCoachProfile.athlete_id == ctx.athlete.id))
     if row is None:
@@ -273,7 +289,37 @@ async def _save_profile(ctx: ToolContext, args: dict) -> object:
     row.answers = profile.model_dump(mode="json", exclude_none=True, exclude_defaults=True)
     row.updated_at = utcnow()
     await ctx.db.flush()
-    return {"saved": sorted(set(fields) - set(unknown)), "ignored": unknown, "profile": row.answers}
+    answer = {"saved": sorted(set(fields) - set(unknown)), "ignored": unknown, "profile": row.answers}
+    if saved_lifts is not None:
+        answer["saved"].append("lifts")
+        answer["lifts"] = saved_lifts
+    return answer
+
+
+async def _save_lifts(ctx: ToolContext, lifts: object) -> object:
+    """[{lift, one_rm_kg}] (a 1RM the athlete told) or [{lift, kg, reps, rir?}]
+    (a recent set, from which the 1RM is estimated), dated today."""
+    if not isinstance(lifts, list):
+        return {"error": "lifts must be a list"}
+    today = await context.today_of(ctx.db, ctx.athlete)
+    payloads = []
+    for i, entry in enumerate(lifts):
+        if not isinstance(entry, dict):
+            return {"error": f"lifts[{i}] must be an object"}
+        raw = {"lift_key": entry.get("lift"), "effective_date": today}
+        if entry.get("one_rm_kg") is not None:
+            raw |= {"one_rm_kg": entry["one_rm_kg"], "source": "reported"}
+        else:
+            raw |= {"set_kg": entry.get("kg"), "set_reps": entry.get("reps"), "set_rir": entry.get("rir")}
+        try:
+            payloads.append(LiftWrite.model_validate(raw))
+        except ValidationError as exc:
+            return {"error": [f"lifts[{i}]: {e['msg']}" for e in exc.errors()]}
+    out = {}
+    for payload in payloads:
+        row = await record_lift(ctx.db, ctx.athlete.id, payload)
+        out[row.lift_key] = {"one_rm_kg": round(row.one_rm_kg, 1), "source": row.source}
+    return out
 
 
 async def _propose(ctx: ToolContext, args: dict) -> object:
@@ -282,6 +328,11 @@ async def _propose(ctx: ToolContext, args: dict) -> object:
         for key in ("ops", "plan", "training_plan_id", "goal", "race", "outline")
         if args.get(key) not in (None, "", [], {})
     }
+    if isinstance(args.get("strength_goals"), list):  # [] = no gym goals any more
+        if isinstance(raw.get("plan"), dict):  # a new plan carries its own
+            raw["plan"] = {"strength_goals": args["strength_goals"], **raw["plan"]}
+        else:
+            raw["strength_goals"] = args["strength_goals"]
     if ctx.training_plan_id is not None and "plan" not in raw:
         raw.setdefault("training_plan_id", str(ctx.training_plan_id))
     proposal, checked, errors = await create_proposal(
@@ -326,8 +377,8 @@ async def _propose(ctx: ToolContext, args: dict) -> object:
 
 CUT_OFF = {
     "error": "your call was cut off at the output limit, so nothing was done. Send a shorter call: "
-    "use workout_id for library/preset workouts, write inline workouts only when none fits, "
-    "and detail fewer sessions (the rest can go in outline)."
+    "detail fewer weeks (the rest goes in outline), keep labels and notes short, and use repeats "
+    "instead of writing the same steps out."
 }
 
 

@@ -1,5 +1,5 @@
 import { addDays, daysBetween, phaseProblem } from "./phases";
-import type { Phase, PhaseKind, Sport, TrainingPlan, TrainingPlanWrite } from "./types";
+import { type Phase, type PhaseKind, type Sport, type TrainingPlan, type TrainingPlanWrite } from "./types";
 
 /** The builder's model: raw typed text, turned into a payload only when it holds together. */
 export interface PhaseDraft {
@@ -22,6 +22,7 @@ export interface PlanDraft {
   /** "" = none. */
   raceId: string;
   goalId: string;
+  /** In priority order (the order they were ticked). */
   phases: PhaseDraft[];
 }
 

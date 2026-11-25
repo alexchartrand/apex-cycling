@@ -32,6 +32,8 @@ const texts: WorkoutCardTexts = {
   ftp: (watts) => `Watts at FTP ${watts} W`,
   noFtp: "Power in % FTP",
   units: { ftpPct: "% FTP", w: "W", rpm: "rpm", perKm: "/km", thresholdPct: "% threshold", lthrPct: "% LTHR", maxHrPct: "% max HR", bpm: "bpm" },
+  lift: (key) => ({ back_squat: "Back squat" })[key as "back_squat"] ?? key,
+  strength: { perSide: "each side", rest: (time) => `rest ${time}`, oneRm: (value) => `${value} % 1RM`, rir: (value) => `${value} RIR`, kg: "kg" },
 };
 
 function step(over: Partial<WorkoutStep>): WorkoutStep {
@@ -125,6 +127,12 @@ describe("workoutCardModel", () => {
     expect(model.rows[0].detail).toBe("50–65 % FTP");
     expect(model.footer).toBe("Power in % FTP");
     expect(model.subtitle).toBe("Tue, Nov 11");
+  });
+
+  it("prints a gym exercise as sets × reps with its load in kg when the 1RM is known", () => {
+    const squat = step({ lift: "back_squat", sets: 4, reps: 5, load: { unit: "one_rm_pct", low: 80, high: null }, rest_s: 180 });
+    const model = workoutCardModel(input({ steps: [squat], oneRms: { back_squat: 126 } }), texts, fmt);
+    expect(model.rows.map((row) => [row.length, row.label, row.detail])).toEqual([["4 × 5", "Back squat", "80 % 1RM (≈ 100 kg) · rest 3:00"]]);
   });
 
   it("has no footer without % FTP targets", () => {

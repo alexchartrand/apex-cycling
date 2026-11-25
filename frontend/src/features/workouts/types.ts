@@ -61,6 +61,33 @@ export interface CadenceTarget {
   high: number | null;
 }
 
+/** The lifts a gym step can name (backend `workouts/lifts.py`; keys are never renamed). */
+export const LIFT_KEYS = [
+  "back_squat",
+  "front_squat",
+  "deadlift",
+  "trap_bar_deadlift",
+  "romanian_deadlift",
+  "hip_thrust",
+  "bulgarian_split_squat",
+  "step_up",
+  "leg_press",
+  "bench_press",
+  "overhead_press",
+  "row",
+  "pull_up",
+  "power_clean",
+  "hang_clean",
+] as const;
+export type LiftKey = (typeof LIFT_KEYS)[number];
+
+/** A gym load: % of the lift's 1RM, kilograms, or reps in reserve (the athlete picks the weight). */
+export interface LoadTarget {
+  unit: "one_rm_pct" | "kg" | "rir";
+  low: number;
+  high: number | null;
+}
+
 /** Teeth only: a library workout belongs to no athlete, so it can't name a saved gear. */
 export interface GearRatio {
   chainring_teeth: number;
@@ -85,6 +112,14 @@ export interface WorkoutStep {
   start_type: "standing" | "flying" | null;
   target_time_ms: number | null;
   gear: GearRatio | null;
+  /** Gym: one exercise, sets × reps (each side when `per_side`) at a load, rests between sets, a plain-words tempo. */
+  lift?: LiftKey | null;
+  sets?: number | null;
+  reps?: number | null;
+  per_side?: boolean | null;
+  load?: LoadTarget | null;
+  rest_s?: number | null;
+  tempo?: string | null;
 }
 
 /** A repeat inside a repeat holds steps only: nesting stops at one level. */

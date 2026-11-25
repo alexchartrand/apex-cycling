@@ -1,15 +1,16 @@
-import { ArrowDown, ArrowUp, Copy, Plus, Repeat, Trash2 } from "lucide-react";
+import { ArrowDown, ArrowUp, Copy, Dumbbell, Plus, Repeat, Trash2 } from "lucide-react";
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
-import { Button, IconButton, Input, Select, Textarea } from "../../components/ui";
+import { Button, Checkbox, IconButton, Input, Select, Textarea } from "../../components/ui";
 import { EVENT_START_TYPES, STANDARD_EVENT_KEYS, type StandardEventKey } from "../records/types";
-import { STEP_KINDS, type StepKind, type WorkoutSport } from "./types";
+import { LIFT_KEYS, STEP_KINDS, type LiftKey, type StepKind, type WorkoutSport } from "./types";
 import {
   LIMITS,
   appendNode,
   canHoldRepeat,
   duplicateNode,
   moveNode,
+  newExercise,
   newRepeat,
   newStep,
   removeNode,
@@ -60,6 +61,11 @@ function NodeList({ nodes, parentId, shared }: { nodes: DraftNode[]; parentId: s
         </div>
       ))}
       <div className="workout-editor__add">
+        {shared.sport === "strength" && (
+          <Button size="sm" variant="secondary" icon={<Dumbbell aria-hidden />} disabled={full} onClick={() => shared.change((root) => appendNode(root, parentId, newExercise()))}>
+            {t("editor.addExercise")}
+          </Button>
+        )}
         <Button size="sm" variant="secondary" icon={<Plus aria-hidden />} disabled={full} onClick={() => shared.change((root) => appendNode(root, parentId, newStep()))}>
           {t("editor.addStep")}
         </Button>
@@ -171,6 +177,7 @@ function StepCard({ step, shared, first, last }: { step: DraftStep; shared: Shar
         )}
         <div className="workout-editor__group">
           <Select label={t("editor.length")} value={step.lengthMode} onChange={(e) => set({ lengthMode: e.target.value as LengthMode })}>
+            {(gym || step.lengthMode === "sets") && <option value="sets">{t("editor.lengthModes.sets")}</option>}
             <option value="time">{t("editor.lengthModes.time")}</option>
             {(!gym || step.lengthMode === "distance") && <option value="distance">{t("editor.lengthModes.distance")}</option>}
             {(cycling || step.lengthMode === "laps") && <option value="laps">{t("editor.lengthModes.laps")}</option>}
@@ -201,6 +208,8 @@ function StepCard({ step, shared, first, last }: { step: DraftStep; shared: Shar
             <Input label={t("editor.laps")} type="number" inputMode="numeric" min={1} max={LIMITS.laps} value={step.laps} error={error("laps")} onChange={(e) => set({ laps: e.target.value })} />
           )}
         </div>
+
+        {gym && <GymFields step={step} set={set} error={error} />}
 
         {running && (
           <div className="workout-editor__group">
@@ -310,14 +319,17 @@ function StepCard({ step, shared, first, last }: { step: DraftStep; shared: Shar
               />
             </>
           )}
-          <Select label={t("editor.rpe")} value={step.rpe} onChange={(e) => set({ rpe: e.target.value })}>
-            <option value="">{t("editor.noRpe")}</option>
-            {Array.from({ length: 10 }, (_, i) => String(i + 1)).map((value) => (
-              <option key={value} value={value}>
-                {value}
-              </option>
-            ))}
-          </Select>
+          {/* A gym step is prescribed by its load, not RPE: only shown to clear an old one. */}
+          {(!gym || step.rpe !== "") && (
+            <Select label={t("editor.rpe")} value={step.rpe} onChange={(e) => set({ rpe: e.target.value })}>
+              <option value="">{t("editor.noRpe")}</option>
+              {Array.from({ length: 10 }, (_, i) => String(i + 1)).map((value) => (
+                <option key={value} value={value}>
+                  {value}
+                </option>
+              ))}
+            </Select>
+          )}
         </div>
 
         {showTrack ? (
@@ -381,5 +393,79 @@ function StepCard({ step, shared, first, last }: { step: DraftStep; shared: Shar
         )}
       </div>
     </section>
+  );
+}
+
+/** A gym exercise: the lift (for a % of 1RM), sets × reps, its load, the rest and a plain-words tempo. */
+function GymFields({
+  step,
+  set,
+  error,
+}: {
+  step: DraftStep;
+  set: (patch: Partial<DraftStep>) => void;
+  error: (field: StepField) => string | undefined;
+}) {
+  const { t } = useTranslation("workouts");
+  const loadSuffix = step.loadUnit === "one_rm_pct" ? "%" : step.loadUnit === "kg" ? "kg" : step.loadUnit === "rir" ? t("units.rir") : undefined;
+  return (
+    <>
+      <div className="workout-editor__group">
+        <Select label={t("editor.lift")} value={step.lift} error={error("lift")} onChange={(e) => set({ lift: e.target.value as "" | LiftKey })}>
+          <option value="">{t("editor.otherExercise")}</option>
+          {LIFT_KEYS.map((key) => (
+            <option key={key} value={key}>
+              {t(`lifts.${key}`)}
+            </option>
+          ))}
+        </Select>
+        <Input label={t("editor.sets")} type="number" inputMode="numeric" min={LIMITS.sets.min} max={LIMITS.sets.max} value={step.sets} error={error("sets")} onChange={(e) => set({ sets: e.target.value })} />
+        <Input label={t("editor.reps")} type="number" inputMode="numeric" min={LIMITS.reps.min} max={LIMITS.reps.max} value={step.reps} error={error("reps")} onChange={(e) => set({ reps: e.target.value })} />
+        <Checkbox label={t("editor.perSide")} checked={step.perSide} onChange={(e) => set({ perSide: e.target.checked })} />
+      </div>
+      <div className="workout-editor__group">
+        <Select
+          label={t("editor.load")}
+          value={step.loadUnit}
+          onChange={(e) => set({ loadUnit: e.target.value as DraftStep["loadUnit"], loadLow: "", loadHigh: "" })}
+        >
+          <option value="">{t("editor.noLoad")}</option>
+          <option value="one_rm_pct">{t("editor.loadUnits.one_rm_pct")}</option>
+          <option value="kg">{t("editor.loadUnits.kg")}</option>
+          <option value="rir">{t("editor.loadUnits.rir")}</option>
+        </Select>
+        {step.loadUnit !== "" && (
+          <>
+            <Input
+              label={t("editor.from")}
+              inputMode="decimal"
+              suffix={loadSuffix}
+              value={step.loadLow}
+              error={error("loadLow")}
+              hint={step.loadUnit === "rir" ? t("editor.rirHint") : undefined}
+              onChange={(e) => set({ loadLow: e.target.value })}
+            />
+            <Input
+              label={t("editor.to")}
+              inputMode="decimal"
+              suffix={loadSuffix}
+              placeholder={t("editor.optional")}
+              value={step.loadHigh}
+              error={error("loadHigh")}
+              onChange={(e) => set({ loadHigh: e.target.value })}
+            />
+          </>
+        )}
+        <Input label={t("editor.rest")} inputMode="numeric" autoComplete="off" placeholder="2:00" value={step.rest} error={error("rest")} onChange={(e) => set({ rest: e.target.value })} />
+        <Input
+          label={t("editor.tempo")}
+          placeholder={t("editor.tempoPlaceholder")}
+          maxLength={LIMITS.tempo}
+          value={step.tempo}
+          error={error("tempo")}
+          onChange={(e) => set({ tempo: e.target.value })}
+        />
+      </div>
+    </>
   );
 }

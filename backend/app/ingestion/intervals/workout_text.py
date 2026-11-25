@@ -114,6 +114,8 @@ def step_line(step: WorkoutStep, locale: str = DEFAULT_LOCALE) -> str:
         press_lap = True
     elif step.distance_m is not None:
         tokens.append(format_distance(step.distance_m))
+    elif (gym_s := structure.step_duration_s(step, structure.DEFAULT_TRACK_LENGTH_M)) is not None:
+        tokens.append(format_duration(gym_s))  # a gym exercise: its sets and rests
     else:
         tokens.append(format_duration(OPEN_STEP_S))
         press_lap = True

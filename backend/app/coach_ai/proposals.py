@@ -339,6 +339,7 @@ def _resolve_new_plan(result: Checked, payload: ProposalPayload, today: date) ->
             goal_text=plan.goal_text or payload.goal,
             goal_date=plan.goal_date or (payload.race.date if payload.race else None),
             hours_per_week=plan.hours_per_week,
+            strength_goals=plan.strength_goals,
             phases=plan.phases,
             weeks=payload.outline,
         )
@@ -417,6 +418,7 @@ def _stored_plan(plan: TrainingPlanWrite) -> dict:
         "goal_text": plan.goal_text,
         "goal_date": plan.goal_date,
         "hours_per_week": plan.hours_per_week,
+        "strength_goals": plan.strength_goals,
         "phases": [p.model_dump(mode="json", exclude_none=True) for p in plan.phases],
         "weeks": [w.model_dump(mode="json", exclude_none=True) for w in plan.weeks],
     }
@@ -558,6 +560,7 @@ async def read_proposal(db: AsyncSession, athlete: Athlete, proposal: AiProposal
         plan=payload.plan if payload else None,
         training_plan_id=payload.training_plan_id if payload else None,
         training_plan_name=checked.target.name if checked and checked.target else None,
+        strength_goals=payload.strength_goals if payload else None,
         created_at=proposal.created_at,
         expires_at=proposal.expires_at,
         decided_at=proposal.decided_at,
@@ -696,6 +699,9 @@ def _refine_plan(
         for week in payload.outline:
             weeks[week.week_start.isoformat()] = week.model_dump(mode="json", exclude_none=True)
         plan.weeks = [weeks[k] for k in sorted(weeks)]
+    if payload.strength_goals is not None:
+        # Agreed with the athlete in the conversation, and Accept is theirs.
+        plan.strength_goals = payload.strength_goals
     if plan.created_by_ai:
         plan.ai_proposal_id = proposal.id
         if payload.goal and payload.plan is None:

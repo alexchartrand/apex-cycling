@@ -4,8 +4,9 @@ import { useFormat } from "../../i18n/useFormat";
 import { formatRecordTime } from "../records/timeInput";
 import { clockText } from "./profile";
 import { heartRateTargetText, paceTargetText } from "./runTargets";
+import { strengthTargetText, type StrengthWords } from "./strengthTargets";
 import { gearKey, isRepeat, type InnerRepeat, type WorkoutItem, type WorkoutStep } from "./types";
-import { useRunThresholds } from "./useWorkouts";
+import { useActiveOneRms, useRunThresholds } from "./useWorkouts";
 
 /** `gearKey` → the athlete's own name for that gear ("Track bike · 50×15"). */
 type GearLabels = Record<string, string>;
@@ -46,13 +47,24 @@ function StepView({ step, gearLabels }: { step: WorkoutStep; gearLabels?: GearLa
     maxHrPct: t("units.maxHrPct"),
     bpm: t("units.bpm"),
   };
+  const oneRms = useActiveOneRms();
+  const strengthWords: StrengthWords = {
+    perSide: t("steps.perSide"),
+    rest: (time) => t("steps.rest", { time }),
+    oneRm: (value) => t("steps.oneRm", { value }),
+    rir: (value) => t("steps.rir", { value }),
+    kg: "kg",
+  };
+  const gym = strengthTargetText(step, oneRms, strengthWords, (v) => fmt.number(v, Number.isInteger(v) ? 0 : 1));
   // A run's steps carry pace (and cadence in steps/min); a ride's don't.
   const running = step.pace != null;
   const range = (low: number, high: number | null, digits = 0) =>
     high != null && high !== low ? `${fmt.number(low, digits)}–${fmt.number(high, digits)}` : fmt.number(low, digits);
 
   const length =
-    step.duration_s != null
+    gym.volume != null && step.duration_s == null
+      ? gym.volume
+      : step.duration_s != null
       ? clockText(step.duration_s)
       : step.distance_m != null
         ? fmt.distance(step.distance_m)
@@ -65,6 +77,7 @@ function StepView({ step, gearLabels }: { step: WorkoutStep; gearLabels?: GearLa
     ? [tr(`events.${step.event_key}`), step.start_type ? tr(`startTypes.${step.start_type}`) : null].filter(Boolean).join(" · ")
     : null;
   const targets = [
+    ...gym.details,
     paceTargetText(step, thresholdPace, runUnits),
     heartRateTargetText(step, runUnits),
     step.power ? `${range(step.power.low, step.power.high)} ${step.power.unit === "ftp_pct" ? t("units.ftpPct") : t("units.w")}` : null,
@@ -77,7 +90,7 @@ function StepView({ step, gearLabels }: { step: WorkoutStep; gearLabels?: GearLa
   return (
     <div className={`workout-steps__step workout-steps__step--${step.kind}`}>
       <div className="workout-steps__head">
-        <span className="workout-steps__label">{step.label ?? t(`kinds.${step.kind}`)}</span>
+        <span className="workout-steps__label">{step.label ?? (step.lift ? t(`lifts.${step.lift}`) : t(`kinds.${step.kind}`))}</span>
         {length && <span className="workout-steps__length">{length}</span>}
       </div>
       {(track || targets.length > 0) && <div className="workout-steps__targets">{[track, ...targets].filter(Boolean).join(" · ")}</div>}

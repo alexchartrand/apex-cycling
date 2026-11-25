@@ -277,6 +277,11 @@ async def _signup_with_training(client, db_session, email: str, transponder: str
         json={"event_key": "500m", "start_type": "standing", "time_ms": 36000, "achieved_on": "2026-06-10", "venue": "Elsewhere"},
     )
     assert manual.status_code == 201
+    lift = await client.post(
+        f"/athletes/{athlete_id}/lifts",
+        json={"lift_key": "back_squat", "effective_date": "2026-06-10", "set_kg": 100, "set_reps": 5},
+    )
+    assert lift.status_code == 201
     return user, athlete_id
 
 
@@ -290,7 +295,7 @@ async def test_export_contains_profile_and_training_data(client, db_session):
 
     archive = zipfile.ZipFile(io.BytesIO(resp.content))
     names = set(archive.namelist())
-    assert {"account.json", "metrics.csv", "sessions.csv", "laps.csv", "lap_splits.csv", "tracks.csv"} <= names
+    assert {"account.json", "metrics.csv", "lifts.csv", "sessions.csv", "laps.csv", "lap_splits.csv", "tracks.csv"} <= names
     assert {"records.csv", "manual_results.csv"} <= names
 
     account = json.loads(archive.read("account.json"))

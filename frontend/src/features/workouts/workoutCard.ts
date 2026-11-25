@@ -1,5 +1,6 @@
 import type { Formatters } from "../../i18n/format";
 import { heartRateTargetText, paceTargetText, type RunTargetUnits } from "./runTargets";
+import { strengthTargetText, type StrengthWords } from "./strengthTargets";
 import { formatRecordTime } from "../records/timeInput";
 import { EVENT_DISTANCE_M, EVENT_START_TYPES, type StandardEventKey } from "../records/types";
 import { CARD_PALETTE } from "../share/shareCard";
@@ -104,6 +105,9 @@ export interface WorkoutCardTexts {
   ftp: (watts: string) => string;
   noFtp: string;
   units: { ftpPct: string; w: string; rpm: string } & RunTargetUnits;
+  /** Gym: an exercise's name, sets × reps, load and rest. */
+  lift: (key: string) => string;
+  strength: StrengthWords;
 }
 
 export interface WorkoutCardInput {
@@ -119,6 +123,8 @@ export interface WorkoutCardInput {
   bests: Record<string, number>;
   /** `gearKey` → the athlete's own name for that gear. */
   gearLabels?: Record<string, string>;
+  /** The athlete's 1RM per lift, to print % loads in kg. */
+  oneRms?: Record<string, number>;
 }
 
 export type WorkoutCardFormat = Pick<Formatters, "number" | "distance" | "seconds" | "lapTime">;
@@ -145,7 +151,8 @@ export function powerText(step: WorkoutStep, ftpW: number | null, texts: Pick<Wo
   return `${values.map((v) => fmt.number(v, 0)).join("–")} ${texts.units.ftpPct}`;
 }
 
-function stepLength(step: WorkoutStep, texts: WorkoutCardTexts, fmt: WorkoutCardFormat): string {
+function stepLength(step: WorkoutStep, texts: WorkoutCardTexts, fmt: WorkoutCardFormat, volume: string | null): string {
+  if (volume != null && step.duration_s == null) return volume;
   if (step.duration_s != null) return clockText(step.duration_s);
   if (step.distance_m != null) return fmt.distance(step.distance_m);
   if (step.laps != null) return texts.laps(step.laps);
@@ -168,8 +175,10 @@ function stepRow(step: WorkoutStep, depth: number, input: WorkoutCardInput, text
   const cadence = step.cadence
     ? `${step.cadence.high != null && step.cadence.high !== step.cadence.low ? `${step.cadence.low}–${step.cadence.high}` : step.cadence.low} ${texts.units.rpm}`
     : null;
+  const gym = strengthTargetText(step, input.oneRms ?? {}, texts.strength, (v) => fmt.number(v, Number.isInteger(v) ? 0 : 1));
   const detail = [
     step.label && event ? event : null,
+    ...gym.details,
     paceTargetText(step, input.thresholdPaceS ?? null, texts.units),
     heartRateTargetText(step, texts.units),
     powerText(step, input.ftpW, texts, fmt),
@@ -183,8 +192,8 @@ function stepRow(step: WorkoutStep, depth: number, input: WorkoutCardInput, text
     depth,
     kind: step.kind,
     isTrack: step.event_key != null,
-    length: stepLength(step, texts, fmt),
-    label: step.label ?? event ?? texts.kind(step.kind),
+    length: stepLength(step, texts, fmt, gym.volume),
+    label: step.label ?? event ?? (step.lift ? texts.lift(step.lift) : texts.kind(step.kind)),
     detail: detail.length > 0 ? detail.join(" · ") : null,
   };
 }

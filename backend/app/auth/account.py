@@ -22,7 +22,7 @@ from app.activities import streams
 from app.activities.models import Activity, ActivityBestEffort, ActivityPowerCurve, ActivityStream
 from app.activities.storage import delete_originals_after_commit
 from app.aero.models import AeroTest
-from app.athletes.models import Athlete, AthleteClub, AthleteMetric, CoachAthlete
+from app.athletes.models import Athlete, AthleteClub, AthleteLift, AthleteMetric, CoachAthlete
 from app.auth.models import PasswordResetToken, User
 from app.clubs.models import ClubInvite, ClubMembership
 from app.coach_ai.models import (
@@ -127,6 +127,17 @@ async def build_export(db: AsyncSession, user: User) -> bytes:
                         select(AthleteMetric)
                         .where(AthleteMetric.athlete_id == athlete.id)
                         .order_by(AthleteMetric.effective_date)
+                    )
+                ),
+            ),
+            (
+                "lifts.csv",
+                AthleteLift,
+                list(
+                    await db.scalars(
+                        select(AthleteLift)
+                        .where(AthleteLift.athlete_id == athlete.id)
+                        .order_by(AthleteLift.effective_date, AthleteLift.lift_key)
                     )
                 ),
             ),
@@ -413,6 +424,7 @@ async def delete_athlete(db: AsyncSession, athlete: Athlete) -> None:
     await db.execute(delete(GearSetup).where(GearSetup.athlete_id == athlete.id))  # sessions and laps pointed at them
     await db.execute(delete(Bike).where(Bike.athlete_id == athlete.id))
     await db.execute(delete(AthleteMetric).where(AthleteMetric.athlete_id == athlete.id))
+    await db.execute(delete(AthleteLift).where(AthleteLift.athlete_id == athlete.id))
     await db.execute(delete(TransponderAssignment).where(TransponderAssignment.athlete_id == athlete.id))
     # Syncs of a shared transponder stay; only the pointer to whoever asked goes.
     await db.execute(

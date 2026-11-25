@@ -71,6 +71,7 @@ export default {
     forPlan: "Training plan:",
     goal: "Goal:",
     race: "Race:",
+    strengthGoals: "Gym goals:",
     racePriority: "priority {{priority}}",
     replaced: "Written for this plan before, replaced by this program",
     raceNote: "Accepting adds it to your season and sets this goal.",

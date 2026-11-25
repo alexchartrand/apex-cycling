@@ -1,4 +1,4 @@
-import type { OutlineWeek, Phase, Sport } from "../trainingPlans/types";
+import type { OutlineWeek, Phase, Sport, StrengthGoal } from "../trainingPlans/types";
 import type { WorkoutEstimate, WorkoutItem } from "../workouts/types";
 
 export interface AiUsage {
@@ -59,6 +59,7 @@ export interface ProposalPlan {
   goal_text?: string | null;
   goal_date?: string | null;
   hours_per_week?: number | null;
+  strength_goals?: StrengthGoal[];
   phases?: Phase[];
 }
 
@@ -118,6 +119,8 @@ export interface Proposal {
   plan?: ProposalPlan | null;
   training_plan_id?: string | null;
   training_plan_name?: string | null;
+  /** The gym goals it sets on that plan (null = unchanged). */
+  strength_goals?: StrengthGoal[] | null;
   created_at: string;
   expires_at: string;
   decided_at: string | null;

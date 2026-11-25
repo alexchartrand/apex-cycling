@@ -7,6 +7,7 @@ from pydantic import BaseModel, Discriminator, Field, Tag, field_validator, mode
 
 from app.training.distances import STANDARD_EVENTS_BY_KEY
 from app.training.efforts import StartType
+from app.workouts.lifts import LIFTS
 
 # Head units count every step and repeat marker; Garmin refuses workouts of
 # more than about a hundred.
@@ -125,6 +126,29 @@ class CadenceTarget(BaseModel):
         return self
 
 
+class LoadTarget(BaseModel):
+    """A gym load: % of the lift's 1RM, kilograms, or reps in reserve (the
+    athlete picks the weight that leaves that many reps; for someone who
+    doesn't know their 1RM)."""
+
+    unit: Literal["one_rm_pct", "kg", "rir"]
+    low: float = Field(ge=0, le=500)
+    high: float | None = Field(default=None, ge=0, le=500)
+
+    @model_validator(mode="after")
+    def _check(self) -> "LoadTarget":
+        if self.high is not None and self.high < self.low:
+            raise ValueError("The top of a load range is below its bottom")
+        values = (self.low, self.high if self.high is not None else self.low)
+        bounds = {"one_rm_pct": (20, 110), "kg": (0.5, 500), "rir": (0, 5)}[self.unit]
+        if not all(bounds[0] <= v <= bounds[1] for v in values):
+            raise ValueError(f"A {self.unit} load is {bounds[0]}-{bounds[1]}")
+        return self
+
+    def mid(self) -> float:
+        return self.low if self.high is None else (self.low + self.high) / 2
+
+
 class GearRatio(BaseModel):
     """Teeth only: a library workout isn't anyone's, so it can't name an
     athlete's saved gear; scheduling it finds the athlete's matching one."""
@@ -138,7 +162,9 @@ class WorkoutStep(BaseModel):
     none (open: ends on the lap button) — a step with a standard event and
     no length of its own lasts the event's distance. Targets are all
     optional: power, cadence, pace (running), heart rate, an RPE, or just
-    the label and notes. Cadence is rpm on a bike, steps/min on foot."""
+    the label and notes. Cadence is rpm on a bike, steps/min on foot.
+    A gym step is one exercise: sets × reps (each side when `per_side`) at
+    a load, with a rest between sets and a plain-words tempo."""
 
     type: Literal["step"] = "step"
     kind: StepKind = StepKind.WORK
@@ -157,14 +183,28 @@ class WorkoutStep(BaseModel):
     start_type: StartType | None = None
     target_time_ms: int | None = Field(default=None, gt=0, le=7_200_000)
     gear: GearRatio | None = None
+    # Gym.
+    lift: str | None = None
+    sets: int | None = Field(default=None, ge=1, le=20)
+    reps: int | None = Field(default=None, ge=1, le=100)
+    per_side: bool | None = None  # reps are each side (unilateral work)
+    load: LoadTarget | None = None
+    rest_s: int | None = Field(default=None, ge=0, le=900)
+    tempo: str | None = Field(default=None, max_length=80)
 
-    _clean_text = field_validator("label", "notes")(_blank_is_none)
+    _clean_text = field_validator("label", "notes", "tempo")(_blank_is_none)
 
     @model_validator(mode="after")
     def _check(self) -> "WorkoutStep":
         lengths = [v for v in (self.duration_s, self.distance_m, self.laps) if v is not None]
         if len(lengths) > 1:
             raise ValueError("A step lasts a time, a distance or a number of laps, not several")
+        if self.lift is not None and self.lift not in LIFTS:
+            raise ValueError(f"Unknown lift {self.lift!r}")
+        if self.load is not None and self.load.unit == "one_rm_pct" and self.lift is None:
+            raise ValueError("A load in % of 1RM names its lift")
+        if self.load is not None and self.load.unit == "rir" and self.reps is None:
+            raise ValueError("A load in reps in reserve goes with a number of reps")
         if self.event_key is None:
             if self.start_type is not None or self.target_time_ms is not None:
                 raise ValueError("A start or a target time goes with an event")
@@ -179,6 +219,18 @@ class WorkoutStep(BaseModel):
     @property
     def is_track(self) -> bool:
         return self.laps is not None or self.event_key is not None
+
+    @property
+    def is_gym(self) -> bool:
+        return (
+            self.lift is not None
+            or self.sets is not None
+            or self.reps is not None
+            or self.load is not None
+            or self.rest_s is not None
+            or self.tempo is not None
+            or bool(self.per_side)
+        )
 
 
 def _item_type(value) -> str:
@@ -222,7 +274,9 @@ def _all_steps(items: list) -> list[WorkoutStep]:
 
 def check_sport(sport: str, items: list) -> None:
     """A run has no laps, track events or gears; a ride has no pace; a gym
-    session is timed or open steps with RPE or heart-rate targets only."""
+    session is exercises (sets, reps, load, rest) or timed or open steps with
+    heart-rate targets, and only a gym session has exercises. RPE is still
+    read on a gym step (workouts made before loads existed)."""
     for step in _all_steps(items):
         if sport == "strength" and (
             step.is_track
@@ -238,6 +292,8 @@ def check_sport(sport: str, items: list) -> None:
             raise ValueError("A running workout has no laps, track events or gears")
         if sport != "running" and step.pace is not None:
             raise ValueError("A pace target is for a running workout")
+        if sport != "strength" and step.is_gym:
+            raise ValueError("Sets, reps, loads and lifts are for a gym workout")
 
 
 def structure_size(items: list[WorkoutStep | RepeatBlock | InnerRepeat]) -> int:

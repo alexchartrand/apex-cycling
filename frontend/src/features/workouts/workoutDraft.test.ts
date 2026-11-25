@@ -149,6 +149,32 @@ describe("validation", () => {
     expect(payload?.steps[0]).toMatchObject({ pace: { unit: "s_per_km", low: 270, high: 280 }, heart_rate: { unit: "lthr_pct", low: 90, high: null } });
   });
 
+  it("a gym exercise takes sets, reps, a load, a rest and a tempo, in a gym workout only", () => {
+    const gym = (patch: Partial<DraftStep>): WorkoutDraft => ({ ...withStep(patch), sport: "strength" });
+    const squat: Partial<DraftStep> = { lengthMode: "sets", lift: "back_squat", sets: "4", reps: "5", loadUnit: "one_rm_pct", loadLow: "80", rest: "3:00", tempo: "explosive up" };
+    expect(errorsOf(gym(squat))).toEqual([]);
+    expect(draftPayload({ ...gym(squat), name: "Gym A" })?.steps[0]).toMatchObject({
+      lift: "back_squat",
+      sets: 4,
+      reps: 5,
+      load: { unit: "one_rm_pct", low: 80, high: null },
+      rest_s: 180,
+      tempo: "explosive up",
+      duration_s: null,
+    });
+    expect(errorsOf(gym({ ...squat, lift: "" }))).toEqual(["lift"]);
+    expect(errorsOf(gym({ ...squat, sets: "" }))).toEqual(["sets"]);
+    expect(errorsOf(gym({ ...squat, loadLow: "150" }))).toEqual(["loadLow"]);
+    expect(errorsOf(gym({ lengthMode: "open", loadUnit: "rir", loadLow: "2" }))).toEqual(["reps"]);
+    expect(errorsOf(gym({ ...squat, rest: "20:00" }))).toEqual(["rest"]);
+    expect(errorsOf(withStep({ ...squat, lengthMode: "time" }))).toEqual(["sport"]);
+    // Bodyweight: sets × reps and no load; reads back as the same exercise.
+    const nordic = draftPayload({ ...gym({ lengthMode: "sets", label: "Nordic curl", sets: "3", reps: "5", perSide: false }), name: "x" })!;
+    expect(nordic.steps[0]).not.toHaveProperty("load");
+    const again = draftFrom({ name: "x", description: null, tags: [], sport: "strength", steps: nordic.steps }, en).steps[0] as DraftStep;
+    expect([again.lengthMode, again.sets, again.reps]).toEqual(["sets", "3", "5"]);
+  });
+
   it("a gym step is timed or open with heart rate and RPE only", () => {
     const gym = (patch: Partial<DraftStep>): WorkoutDraft => ({ ...withStep(patch), sport: "strength" });
     expect(errorsOf(gym({ duration: "15:00", rpe: "8", hrUnit: "lthr_pct", hrLow: "80" }))).toEqual([]);

@@ -17,6 +17,11 @@ power one, otherwise the primary.
 A run (FIT sport 1) is targeted by pace as a speed range (mm/s, from the
 threshold pace for a % target), then heart rate (bpm + 100, or % of max HR),
 then power or cadence — the first two the step has.
+
+A gym exercise with sets and reps (and no time of its own) is a reps step
+(FIT duration `reps`, each side counted for unilateral work) with its
+weight in kg when the load gives one (kg, or % 1RM with the athlete's 1RM),
+then a rest step of its `rest_s`, both repeated `sets` times.
 """
 
 import struct
@@ -54,9 +59,11 @@ _SPORT_TRAINING, _SUB_SPORT_STRENGTH_TRAINING = 10, 20
 _SPORTS = {"running": _SPORT_RUNNING, "strength": _SPORT_TRAINING}
 
 # wkt_step_duration, wkt_step_target, intensity
-_DURATION_TIME, _DURATION_DISTANCE, _DURATION_OPEN, _DURATION_REPEAT = 0, 1, 5, 6
+_DURATION_TIME, _DURATION_DISTANCE, _DURATION_OPEN, _DURATION_REPEAT, _DURATION_REPS = 0, 1, 5, 6, 29
 _TARGET_SPEED, _TARGET_HEART_RATE, _TARGET_OPEN, _TARGET_CADENCE, _TARGET_POWER = 0, 1, 2, 3, 4
 _INTENSITY = {StepKind.WORK: 0, StepKind.WARMUP: 2, StepKind.COOLDOWN: 3, StepKind.RECOVERY: 4}
+_INTENSITY_REST = 1
+_WEIGHT_UNIT_KG = 1  # fit_base_unit
 
 Field = tuple[int, tuple[int, str | None], int | str]
 
@@ -156,7 +163,11 @@ def _step_fields(index: int, step: WorkoutStep, context: ExportContext) -> list[
     name = step_name(step, context.locale)
     if name:
         fields.append((0, _STRING, _text(name, MAX_NAME_BYTES)))
-    if step.duration_s is not None:
+    if _is_set_exercise(step):
+        fields += [(1, _ENUM, _DURATION_REPS), (2, _UINT32, step.reps * (2 if step.per_side else 1))]
+        if (kg := _load_kg(step, context)) is not None:
+            fields += [(12, _UINT16, round(kg * 100)), (13, _UINT16, _WEIGHT_UNIT_KG)]
+    elif step.duration_s is not None:
         fields += [(1, _ENUM, _DURATION_TIME), (2, _UINT32, step.duration_s * 1000)]
     elif step.distance_m is not None and not step.is_track:
         fields += [(1, _ENUM, _DURATION_DISTANCE), (2, _UINT32, round(step.distance_m * 100))]
@@ -168,17 +179,52 @@ def _step_fields(index: int, step: WorkoutStep, context: ExportContext) -> list[
     for (kind, (low, high)), numbers in zip(targets, ((3, 4, 5, 6), (19, 20, 21, 22))):
         fields += [(numbers[0], _ENUM, kind), (numbers[1], _UINT32, 0), (numbers[2], _UINT32, low), (numbers[3], _UINT32, high)]
     fields.append((7, _ENUM, _INTENSITY[step.kind]))
-    if (cue := step_cue(step, context.locale)) and cue != name:
+    if (cue := step_cue(step, context.locale, dict(context.one_rm_kg))) and cue != name:
         fields.append((8, _STRING, _text(cue, MAX_TEXT_BYTES)))
     return fields
+
+
+def _is_set_exercise(step: WorkoutStep) -> bool:
+    return step.reps is not None and step.duration_s is None
+
+
+def _load_kg(step: WorkoutStep, context: ExportContext) -> float | None:
+    """The weight of a set: a kg load's middle, or a % of 1RM with the lift's 1RM."""
+    load = step.load
+    if load is None or load.unit == "rir":
+        return None
+    if load.unit == "kg":
+        return load.mid()
+    one_rm = context.one_rm_kg.get(step.lift) if step.lift else None
+    return None if one_rm is None else round(one_rm * load.mid() / 100 / 2.5) * 2.5
 
 
 def _steps(items: Sequence[WorkoutStep | RepeatBlock | InnerRepeat], context: ExportContext) -> list[list[Field]]:
     steps: list[list[Field]] = []
 
+    def emit_sets(step: WorkoutStep) -> None:
+        first = len(steps)
+        steps.append(_step_fields(first, step, context))
+        if step.rest_s:
+            steps.append(
+                [
+                    (254, _UINT16, len(steps)),
+                    (1, _ENUM, _DURATION_TIME),
+                    (2, _UINT32, step.rest_s * 1000),
+                    (3, _ENUM, _TARGET_OPEN),
+                    (7, _ENUM, _INTENSITY_REST),
+                ]
+            )
+        if (step.sets or 1) > 1:
+            steps.append(
+                [(254, _UINT16, len(steps)), (1, _ENUM, _DURATION_REPEAT), (2, _UINT32, first), (4, _UINT32, step.sets)]
+            )
+
     def emit(entries: Sequence[WorkoutStep | RepeatBlock | InnerRepeat]) -> None:
         for item in entries:
-            if isinstance(item, WorkoutStep):
+            if isinstance(item, WorkoutStep) and _is_set_exercise(item):
+                emit_sets(item)
+            elif isinstance(item, WorkoutStep):
                 steps.append(_step_fields(len(steps), item, context))
             else:
                 first = len(steps)

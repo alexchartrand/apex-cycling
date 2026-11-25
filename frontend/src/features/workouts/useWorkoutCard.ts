@@ -2,10 +2,10 @@ import { useTranslation } from "react-i18next";
 import { useFormat } from "../../i18n/useFormat";
 import { useRecords } from "../records/useRecords";
 import { renderPng, saveImage, type ShareOutcome } from "../share/renderShareCard";
-import { useEstimateFtp, useRunThresholds } from "./useWorkouts";
+import { useActiveOneRms, useEstimateFtp, useRunThresholds } from "./useWorkouts";
 import { bestTimes, CARD_LAYOUTS, drawWorkoutCard, workoutCardFileName, workoutCardModel, type WorkoutCardInput, type WorkoutCardSize, type WorkoutCardTexts } from "./workoutCard";
 
-export type WorkoutCardSource = Omit<WorkoutCardInput, "ftpW" | "bests">;
+export type WorkoutCardSource = Omit<WorkoutCardInput, "ftpW" | "bests" | "oneRms">;
 
 /**
  * Makes the workout card for the active athlete: watts from their current FTP
@@ -19,6 +19,7 @@ export function useWorkoutCard(athleteId: string | undefined) {
   const ftpW = useEstimateFtp();
   const thresholdPaceS = useRunThresholds().threshold_pace_s_per_km;
   const records = useRecords(athleteId ?? "");
+  const oneRms = useActiveOneRms();
 
   const texts: WorkoutCardTexts = {
     brand: t("card.brand"),
@@ -43,10 +44,18 @@ export function useWorkoutCard(athleteId: string | undefined) {
       maxHrPct: t("units.maxHrPct"),
       bpm: t("units.bpm"),
     },
+    lift: (key) => t(`lifts.${key}` as "lifts.back_squat"),
+    strength: {
+      perSide: t("steps.perSide"),
+      rest: (time) => t("steps.rest", { time }),
+      oneRm: (value) => t("steps.oneRm", { value }),
+      rir: (value) => t("steps.rir", { value }),
+      kg: "kg",
+    },
   };
 
   return async function makeCard(source: WorkoutCardSource, size: WorkoutCardSize): Promise<ShareOutcome> {
-    const model = workoutCardModel({ ...source, ftpW, thresholdPaceS, bests: bestTimes(records.data ?? []) }, texts, fmt);
+    const model = workoutCardModel({ ...source, ftpW, thresholdPaceS, oneRms, bests: bestTimes(records.data ?? []) }, texts, fmt);
     const layout = CARD_LAYOUTS[size];
     const blob = await renderPng(layout.width, layout.height, (ctx) => drawWorkoutCard(ctx, model, size, (count) => t("card.more", { count })));
     // A real download, not the share sheet: the card is a file to print or set as wallpaper.

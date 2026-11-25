@@ -32,6 +32,8 @@ import "../features/trainingPlans/TrainingPlans.css";
  * `/plans/new?ai=plans|chat` is the first step of "build it with the AI coach": the same
  * questions without the phases (suggested on save), then the AI coach's intake on the
  * saved plan, which keeps its sport, goal and dates. `ai` says where "back" goes.
+ * The plan's gym goals aren't asked here: the athlete agrees on them with the AI coach
+ * (a plan proposal sets them), and an edit keeps them as they are.
  */
 export function TrainingPlanEditPage() {
   const { t } = useTranslation(["trainingPlans", "common"]);

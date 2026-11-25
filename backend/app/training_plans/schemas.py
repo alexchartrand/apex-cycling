@@ -5,6 +5,7 @@ from typing import Literal
 from pydantic import BaseModel, Field, field_validator, model_validator
 
 from app.training.efforts import StartType
+from app.training_plans.strength_goals import check_strength_goals
 
 Sport = Literal["cycling", "track_cycling", "running"]  # = kinds.PLAN_SPORTS
 PhaseKind = Literal["base", "build", "peak", "taper", "race", "recovery", "transition"]
@@ -21,7 +22,8 @@ def _blank_is_none(value: str | None) -> str | None:
 
 
 class OutlineWeek(BaseModel):
-    """A week of the plan not yet written session by session."""
+    """A week of the plan: its focus and hours, whether or not its sessions are
+    written yet."""
 
     week_start: date
     focus: str = Field(min_length=1, max_length=200)
@@ -72,10 +74,13 @@ class TrainingPlanWrite(BaseModel):
     goal_id: uuid.UUID | None = None
     competition_id: uuid.UUID | None = None
     hours_per_week: float | None = Field(default=None, ge=0.5, le=40)
+    # What its gym work is for (`strength_goals.STRENGTH_GOALS`), by priority; empty = no gym.
+    strength_goals: list[str] = Field(default_factory=list, max_length=3)
     phases: list[Phase] = Field(default_factory=list, max_length=20)
     weeks: list[OutlineWeek] = Field(default_factory=list, max_length=60)
 
     _clean = field_validator("goal_text")(_blank_is_none)
+    _goals = field_validator("strength_goals")(check_strength_goals)
 
     @field_validator("name")
     @classmethod
@@ -115,10 +120,11 @@ class TrainingPlanUpdate(BaseModel):
     goal_id: uuid.UUID | None = None
     competition_id: uuid.UUID | None = None
     hours_per_week: float | None = Field(default=None, ge=0.5, le=40)
+    strength_goals: list[str] | None = Field(default=None, max_length=3)
     phases: list[Phase] | None = Field(default=None, max_length=20)
     weeks: list[OutlineWeek] | None = Field(default=None, max_length=60)
 
-    @field_validator("name", "sport", "start_date", "end_date", "phases", "weeks")
+    @field_validator("name", "sport", "start_date", "end_date", "phases", "weeks", "strength_goals")
     @classmethod
     def _not_null(cls, value):
         if value is None:
@@ -191,6 +197,7 @@ class TrainingPlanRead(BaseModel):
     goal: PlanGoal | None
     race: PlanRace | None
     hours_per_week: float | None
+    strength_goals: list[str] = Field(default_factory=list)
     phases: list[Phase]
     weeks: list[OutlineWeek]
     # The phase today falls in (index into `phases`), and where the plan stands.

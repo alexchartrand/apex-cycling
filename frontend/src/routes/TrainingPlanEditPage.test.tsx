@@ -3,11 +3,16 @@ import { fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { MemoryRouter, Route, Routes, useLocation } from "react-router-dom";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { ToastProvider, TooltipProvider } from "../components/ui";
+import { localIsoDate } from "../i18n/format";
+import { emptyDraft } from "../features/trainingPlans/planDraft";
+import { addDays } from "../features/trainingPlans/phases";
 import { TrainingPlanEditPage } from "./TrainingPlanEditPage";
 
 vi.mock("../features/athletes/useActiveAthlete", () => ({ useActiveAthlete: () => ({ data: { id: "a1" } }) }));
 
-const phase = { kind: "base", name: null, start: "2026-11-23", end: "2027-02-14", focus: null, hours: null };
+// Inside the new plan's default dates (from next Monday, 12 weeks), whatever today is.
+const start = emptyDraft(localIsoDate()).start;
+const phase = { kind: "base", name: null, start, end: addDays(start, 7 * 8 - 1), focus: null, hours: null };
 
 function Where() {
   const location = useLocation();

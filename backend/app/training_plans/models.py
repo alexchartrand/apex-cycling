@@ -15,8 +15,8 @@ class TrainingPlan(UUIDPrimaryKeyMixin, TimestampMixin, Base):
     every read (`progress.py`), nothing is stored.
 
     `phases` is the broad shape (`schemas.Phase`: base, build, peak, taper…),
-    `weeks` the week-by-week outline of what isn't detailed session by session
-    yet (`schemas.OutlineWeek`, what the AI coach refines in its reports).
+    `weeks` the week-by-week outline of the program, detailed weeks included
+    (`schemas.OutlineWeek`, what the AI coach refines in its reports).
     `goal_id` (a time to beat, track plans only) and `competition_id` (the race)
     are nulled when those are deleted.
     """
@@ -33,6 +33,8 @@ class TrainingPlan(UUIDPrimaryKeyMixin, TimestampMixin, Base):
     goal_id: Mapped[uuid.UUID | None] = mapped_column(ForeignKey("goals.id"), nullable=True)
     competition_id: Mapped[uuid.UUID | None] = mapped_column(ForeignKey("competitions.id"), nullable=True)
     hours_per_week: Mapped[float | None] = mapped_column(Float, nullable=True)
+    # What the plan's gym work is for (`strength_goals.py` keys), by priority.
+    strength_goals: Mapped[list[str]] = mapped_column(JSON, default=list, server_default=text("'[]'"))
     phases: Mapped[list[dict]] = mapped_column(JSON, default=list, server_default=text("'[]'"))
     weeks: Mapped[list[dict]] = mapped_column(JSON, default=list, server_default=text("'[]'"))
     # Null once the author's account is gone, and for a plan the AI wrote.

@@ -1,6 +1,6 @@
 import { keepPreviousData, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useActiveAthlete } from "../athletes/useActiveAthlete";
-import { useCurrentMetrics } from "../athletes/useAthlete";
+import { useCurrentMetrics, useOneRms } from "../athletes/useAthlete";
 import { createWorkout, deleteWorkout, duplicateWorkout, estimateWorkout, getWorkout, listWorkouts, updateWorkout, type RunThresholds } from "./api";
 import type { Workout, WorkoutFilters, WorkoutItem, WorkoutSport, WorkoutWrite } from "./types";
 
@@ -75,4 +75,10 @@ export function useEstimateFtp(): number | null {
   const athlete = useActiveAthlete();
   const metrics = useCurrentMetrics(athlete.data?.id ?? "");
   return metrics.data?.ftp_w?.value ?? null;
+}
+
+/** The 1RM per lift of the athlete on screen, to show % loads in kg. */
+export function useActiveOneRms(): Record<string, number> {
+  const athlete = useActiveAthlete();
+  return useOneRms(athlete.data?.id ?? "");
 }

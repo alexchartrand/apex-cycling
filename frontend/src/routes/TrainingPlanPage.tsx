@@ -134,6 +134,12 @@ export function TrainingPlanPage() {
                 <dd>{t("hoursPerWeek", { value: fmt.number(data.hours_per_week, 1) })}</dd>
               </div>
             )}
+            {(data.strength_goals ?? []).length > 0 && (
+              <div>
+                <dt>{t("builder.strengthGoals")}</dt>
+                <dd>{data.strength_goals!.map((goal) => t(`strengthGoals.${goal}`)).join(" · ")}</dd>
+              </div>
+            )}
             <div>
               <dt>{t("statusLabel")}</dt>
               <dd>

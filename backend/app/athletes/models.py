@@ -150,3 +150,24 @@ class AthleteMetric(UUIDPrimaryKeyMixin, TimestampMixin, Base):
     # Running: the pace held for about an hour, and the heart rate at it.
     threshold_pace_s_per_km: Mapped[int | None] = mapped_column(Integer, nullable=True)
     lthr: Mapped[int | None] = mapped_column(Integer, nullable=True)
+
+
+class AthleteLift(UUIDPrimaryKeyMixin, TimestampMixin, Base):
+    """A dated 1RM for one lift (`workouts/lifts.py` keys): tested, told to
+    the AI coach (`reported`), or `estimated` from a logged set (kg × reps,
+    reps in reserve; the set is kept). A gym step's % 1RM load resolves to kg
+    with the latest one on or before its day. One row per lift per day —
+    logging the same lift again that day updates it."""
+
+    __tablename__ = "athlete_lifts"
+    __table_args__ = (UniqueConstraint("athlete_id", "lift_key", "effective_date", name="uq_athlete_lift_date"),)
+
+    athlete_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("athletes.id"), index=True)
+    lift_key: Mapped[str] = mapped_column(String(40))
+    effective_date: Mapped[date] = mapped_column(Date)
+    one_rm_kg: Mapped[float] = mapped_column(Float)
+    # tested | reported | estimated
+    source: Mapped[str] = mapped_column(String(20))
+    set_kg: Mapped[float | None] = mapped_column(Float, nullable=True)
+    set_reps: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    set_rir: Mapped[int | None] = mapped_column(Integer, nullable=True)

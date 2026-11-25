@@ -1,6 +1,19 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { deleteMetric, fetchAthlete, fetchCurrentMetrics, fetchMyAthlete, listMetrics, recordMetrics, setLeaderboardConsent, updateAthlete } from "./api";
-import type { Athlete, AthleteMetricPayload, AthleteUpdate } from "./types";
+import {
+  deleteLift,
+  deleteMetric,
+  fetchAthlete,
+  fetchCurrentMetrics,
+  fetchMyAthlete,
+  listLifts,
+  listMetrics,
+  recordLift,
+  recordMetrics,
+  setLeaderboardConsent,
+  updateAthlete,
+} from "./api";
+import { latestLifts } from "./lifts";
+import type { Athlete, AthleteLiftPayload, AthleteMetricPayload, AthleteUpdate } from "./types";
 
 const MY_ATHLETE_KEY = ["athletes", "me"];
 
@@ -88,5 +101,40 @@ export function useDeleteMetric(athleteId: string) {
   return useMutation({
     mutationFn: (metricId: string) => deleteMetric(athleteId, metricId),
     onSuccess: () => invalidateMetricDependents(queryClient, athleteId),
+  });
+}
+
+function liftsKey(athleteId: string) {
+  return ["athlete-lifts", athleteId];
+}
+
+/** Every recorded 1RM, newest first. */
+export function useLifts(athleteId: string) {
+  return useQuery({ queryKey: liftsKey(athleteId), queryFn: () => listLifts(athleteId), enabled: athleteId.length > 0 });
+}
+
+/** The 1RM in force per lift (kg), to show a % load in kg. */
+export function useOneRms(athleteId: string): Record<string, number> {
+  return latestLifts(useLifts(athleteId).data ?? []);
+}
+
+/** A 1RM changes the kg shown for % loads and what the AI coach reads. */
+function invalidateLiftDependents(queryClient: ReturnType<typeof useQueryClient>, athleteId: string) {
+  queryClient.invalidateQueries({ queryKey: liftsKey(athleteId) });
+}
+
+export function useRecordLift(athleteId: string) {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: (payload: AthleteLiftPayload) => recordLift(athleteId, payload),
+    onSuccess: () => invalidateLiftDependents(queryClient, athleteId),
+  });
+}
+
+export function useDeleteLift(athleteId: string) {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: (liftId: string) => deleteLift(athleteId, liftId),
+    onSuccess: () => invalidateLiftDependents(queryClient, athleteId),
   });
 }

@@ -27,6 +27,7 @@ from app.activities.metrics_service import (
     visible_conditions,
 )
 from app.activities.models import Activity
+from app.athletes.lifts import latest_by_lift, lift_history
 from app.athletes.models import Athlete
 from app.athletes.service import metrics_at
 from app.auth.models import User
@@ -119,8 +120,8 @@ async def plan_lines(
         if plan.workout:
             items = _ITEMS.validate_python(plan.workout)
             estimate = structure.estimate_with(items, plan.sport, thresholds_on(rows, plan.planned_date))
-            if plan.sport == "running":
-                line["sport"] = "running"
+            if plan.sport in ("running", "strength"):
+                line["sport"] = plan.sport
             line["minutes"] = _round(estimate.duration_s / 60)
             if estimate.tss is not None:
                 line["tss"] = _round(estimate.tss)
@@ -299,6 +300,16 @@ async def records_summary(db: AsyncSession, athlete: Athlete) -> list[dict]:
     return [{k: v for k, v in r.items() if k != "ms"} for r in best.values()]
 
 
+async def lifts_summary(db: AsyncSession, athlete: Athlete, today: date) -> dict:
+    out = {}
+    for key, row in latest_by_lift(await lift_history(db, athlete.id), today).items():
+        entry: dict = {"one_rm_kg": _round(row.one_rm_kg, 1), "date": row.effective_date.isoformat(), "source": row.source}
+        if row.set_kg is not None:
+            entry["from_set"] = f"{row.set_kg:g} kg × {row.set_reps}" + (f" @ {row.set_rir} RIR" if row.set_rir else "")
+        out[key] = entry
+    return out
+
+
 async def training_plans_summary(db: AsyncSession, athlete: Athlete, today: date) -> list[dict]:
     """The plans running now or still to come (finished ones are history)."""
     out = []
@@ -323,6 +334,8 @@ async def training_plans_summary(db: AsyncSession, athlete: Athlete, today: date
             line["goal_date"] = plan.goal_date.isoformat()
         if plan.hours_per_week:
             line["hours_per_week"] = plan.hours_per_week
+        if plan.strength_goals:
+            line["strength_goals"] = plan.strength_goals
         # Spelled out either way, so the athlete's other goals and races aren't read as this plan's.
         race = await db.get(Competition, plan.competition_id) if plan.competition_id else None
         line["race"] = {"name": race.name, "date": race.competition_date.isoformat()} if race else None
@@ -400,6 +413,8 @@ async def build_brief(db: AsyncSession, athlete: Athlete, *, locale: str) -> dic
             "lthr": metrics["lthr"].value if metrics["lthr"] else None,
             # What the athlete says they do (null = not chosen).
             "sports": athlete.sports,
+            # 1RM per lift (latest), with how it was obtained: tested, reported, estimated (from a set).
+            "lifts": await lifts_summary(db, athlete, today),
         },
         "intake": profile_row.answers if profile_row else {},
         "training_plans": await training_plans_summary(db, athlete, today),
@@ -414,6 +429,43 @@ async def build_brief(db: AsyncSession, athlete: Athlete, *, locale: str) -> dic
         "recent_training": await recent_training(db, athlete, today - timedelta(days=21), today),
         "gears": [g.label for g in await _gears(db, athlete.id)],
     }
+
+
+# Sports the prompt has rules for (`prompts.SPORT_RULES`).
+PROMPT_SPORTS = ("track_cycling", "cycling", "running", "strength")
+_RECENT_TYPES = {
+    "track": "track_cycling",
+    "track_cycling": "track_cycling",
+    "cycling": "cycling",
+    "indoor_cycling": "cycling",
+    "running": "running",
+    "trail_running": "running",
+    "treadmill": "running",
+    "strength": "strength",
+}
+
+
+def prompt_sports(brief: dict) -> set[str]:
+    """The sports whose coaching rules the prompt includes: those the athlete
+    says they do, their plans' sports, what they trained lately (track
+    sessions count as track), and strength when they lift or a plan has
+    strength goals. Every sport when nothing says (a new athlete)."""
+    sports = {s for s in brief.get("athlete", {}).get("sports") or [] if s in PROMPT_SPORTS}
+    for plan in brief.get("training_plans", []):
+        if plan.get("sport") in PROMPT_SPORTS:
+            sports.add(plan["sport"])
+        if plan.get("strength_goals"):
+            sports.add("strength")
+    for entry in brief.get("recent_training", []):
+        kind = "track_cycling" if entry.get("track_session") else _RECENT_TYPES.get(entry.get("type", ""))
+        if kind:
+            sports.add(kind)
+    if runs(brief):
+        sports.add("running")
+    intake = brief.get("intake") or {}
+    if intake.get("gym") or brief.get("athlete", {}).get("lifts"):
+        sports.add("strength")
+    return sports or set(PROMPT_SPORTS)
 
 
 def runs(brief: dict) -> bool:

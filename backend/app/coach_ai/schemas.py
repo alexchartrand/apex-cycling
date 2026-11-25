@@ -9,6 +9,7 @@ from app.planning.models import PlanStatus
 from app.goals.events import MAX_TARGET_MS, check_event, is_running_event
 from app.training.efforts import StartType
 from app.training_plans.schemas import OutlineWeek, Phase, Sport
+from app.training_plans.strength_goals import check_strength_goals
 from app.workouts.schemas import WorkoutEstimate, WorkoutItem, WorkoutSport, check_sport, check_steps
 
 
@@ -160,7 +161,10 @@ class ProposalPlan(BaseModel):
     goal_text: str | None = Field(default=None, max_length=500)
     goal_date: date | None = None
     hours_per_week: float | None = Field(default=None, ge=0.5, le=40)
+    strength_goals: list[str] = Field(default_factory=list, max_length=3)
     phases: list[Phase] = Field(default_factory=list, max_length=20)
+
+    _goals = field_validator("strength_goals")(check_strength_goals)
 
 
 class ProposalRace(BaseModel):
@@ -194,7 +198,8 @@ class ProposalRace(BaseModel):
 class ProposalPayload(BaseModel):
     """`plan` makes a new training plan, `training_plan_id` works on an
     existing one (never both); created sessions go in it. `goal` is the plan's
-    goal text and `outline` the weeks after the detailed ones."""
+    goal text and `outline` the program week by week (the detailed weeks
+    included)."""
 
     ops: list[ProposalOp] = Field(default_factory=list, max_length=80)
     training_plan_id: uuid.UUID | None = None
@@ -202,6 +207,14 @@ class ProposalPayload(BaseModel):
     goal: str | None = Field(default=None, max_length=500)
     race: ProposalRace | None = None
     outline: list[OutlineWeek] = Field(default_factory=list, max_length=30)
+    # The gym goals agreed with the athlete for the existing plan (`training_plan_id`);
+    # None = unchanged. A new plan carries them in `plan.strength_goals`.
+    strength_goals: list[str] | None = Field(default=None, max_length=3)
+
+    @field_validator("strength_goals")
+    @classmethod
+    def _strength_goals(cls, value: list[str] | None) -> list[str] | None:
+        return None if value is None else check_strength_goals(value)
 
     @model_validator(mode="after")
     def _not_empty(self) -> "ProposalPayload":
@@ -209,6 +222,8 @@ class ProposalPayload(BaseModel):
             raise ValueError("A proposal changes at least one session")
         if self.plan is not None and self.training_plan_id is not None:
             raise ValueError("Give either plan (a new one) or training_plan_id, not both")
+        if self.strength_goals is not None and self.training_plan_id is None:
+            raise ValueError("strength_goals goes with training_plan_id; a new plan has plan.strength_goals")
         return self
 
 
@@ -258,6 +273,8 @@ class ProposalRead(BaseModel):
     plan: ProposalPlan | None = None
     training_plan_id: uuid.UUID | None = None
     training_plan_name: str | None = None
+    # The gym goals it sets on that plan (None = unchanged).
+    strength_goals: list[str] | None = None
     created_at: datetime
     expires_at: datetime
     decided_at: datetime | None

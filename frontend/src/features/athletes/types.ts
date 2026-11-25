@@ -40,3 +40,21 @@ export interface DatedValue {
 
 /** Each value as of `on`: the latest recorded on or before it, with its date. */
 export type CurrentMetrics = { on: string } & Record<MetricField, DatedValue | null>;
+
+/** One dated 1RM (backend `athletes/lifts.py`): tested, told to the AI coach, or estimated from a logged set. */
+export interface AthleteLift {
+  id: string;
+  lift_key: string;
+  effective_date: string;
+  one_rm_kg: number;
+  source: "tested" | "reported" | "estimated";
+  set_kg: number | null;
+  set_reps: number | null;
+  set_rir: number | null;
+}
+
+/** A 1RM, or a set (kg × reps, reps in reserve) the 1RM is estimated from. */
+export type AthleteLiftPayload = { lift_key: string; effective_date: string } & (
+  | { one_rm_kg: number; source?: "tested" | "reported" }
+  | { set_kg: number; set_reps: number; set_rir?: number | null }
+);

@@ -153,8 +153,15 @@ async def run_turn(
     brief = await context.build_brief(db, athlete, locale=locale)
     if conversation.training_plan_id is not None:
         brief["this_conversation_plan_id"] = str(conversation.training_plan_id)
+    # An intake always opens with the interview: no proposal before the athlete
+    # has answered the coach's first message.
+    opening = kind is ConversationKind.INTAKE and not any(
+        m.role == "assistant" and not m.hidden and m.content for m in history[:turn_start]
+    )
+    if opening:
+        brief["intake_opening"] = True
     system = prompts.system_prompt(
-        kind.value, locale=locale, brief_json=context.to_json(brief), extra=extra, running=context.runs(brief)
+        kind.value, locale=locale, brief_json=context.to_json(brief), extra=extra, sports=context.prompt_sports(brief)
     )
     ctx = ToolContext(
         db=db,
@@ -163,6 +170,7 @@ async def run_turn(
         proposal_kind=_PROPOSAL_KIND[kind],
         training_plan_id=conversation.training_plan_id,
         allow_profile=kind in (ConversationKind.CHAT, ConversationKind.INTAKE),
+        allow_proposals=not opening,
     )
     tools = tools_for(ctx)
     spent: list[LlmReply] = []

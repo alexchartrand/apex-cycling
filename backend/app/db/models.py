@@ -4,7 +4,7 @@ Alembic autogenerate and by `Base.metadata.create_all` in tests/dev seeding.
 
 from app.activities.models import Activity, ActivityBestEffort, ActivityPowerCurve, ActivityStream  # noqa: F401
 from app.aero.models import AeroTest  # noqa: F401
-from app.athletes.models import Athlete, AthleteClub, AthleteMetric, CoachAthlete  # noqa: F401
+from app.athletes.models import Athlete, AthleteClub, AthleteLift, AthleteMetric, CoachAthlete  # noqa: F401
 from app.auth.models import PasswordResetToken, User  # noqa: F401
 from app.coach_ai.models import (  # noqa: F401
     AiCoachAccess,

@@ -66,6 +66,8 @@ class ExportContext:
     threshold_pace_s_per_km: float | None = None
     lthr: float | None = None
     max_hr: float | None = None
+    # Gym: the athlete's 1RM per lift key, to write a % load in kg.
+    one_rm_kg: Mapping[str, float] = field(default_factory=dict)
 
 
 @dataclass(frozen=True)
@@ -170,7 +172,7 @@ def trainer_steps(items: Sequence[WorkoutStep | RepeatBlock | InnerRepeat], cont
                 start_s=elapsed,
                 duration_s=duration,
                 power=power_fractions(step, context.ftp_w),
-                cue=step_cue(step, context.locale),
+                cue=step_cue(step, context.locale, dict(context.one_rm_kg)),
             )
         )
         elapsed += duration
