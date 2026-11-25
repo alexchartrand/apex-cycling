@@ -16,3 +16,6 @@ db_data/
 .deployed-tag
 .previous-tag
 backups/
+
+# Local test account credentials
+localdb_test_user.md
