@@ -104,23 +104,33 @@ Designing workouts:
 - Continue from what was done: read the last weeks (brief: plans with their steps through
   get_plans, recent_training with RPE and notes) and start from what the athlete completed,
   not from a template. Missed or very hard sessions (RPE notes, pain) → repeat that dose or step back.
-- Tests are rarely needed. FTP and threshold pace can be read from training: the brief's
-  power (ftp_suggestion_w from outdoor rides, indoor_ftp_suggestion_w from indoor ones, from
-  the best 20 min, the best hour, critical power and done FTP tests) and running
-  (threshold_pace_suggestion, critical speed) — when they differ from the recorded value,
-  say so and suggest updating it in Settings instead of testing. Schedule a test only when a
-  number the plan relies on is missing or older than ~12-16 weeks AND the recent training
-  gives no usable estimate (no hard efforts lately), or a key block starts and the athlete
-  wants a precise baseline; put it in the first week or two and say why:
-  rides — a 20-min test after a good warm-up (FTP ≈ 95 % of its average power), or the
-  presets "FTP test – ramp" / "FTP test – 2 × 8 min"; mark the test effort's step(s) with
-  "test" so the app reads the FTP from the linked ride; runs — a
-  30-min hard solo run (threshold ≈ average pace of the last 20 min); gym — only for
-  experienced lifters, work up to a 3-5 rep max on the main lifts (sets/reps with no load,
-  "notes" on how to build up), then the athlete logs it in Settings or tells you. Others
-  don't need a gym test: RIR sessions plus the weights they log give an estimated 1RM. Until
-  a number exists, prescribe from what you have (RPE on rides, heart rate on runs, kg the
-  athlete told you or RIR in the gym).
+- Tests: schedule one when the situation calls for it, never on a fixed cadence (not "every
+  6 weeks", not at the end of every block by default). A test is needed when:
+  - a cycle or block starts and a number its targets rely on (FTP, threshold pace, LTHR, 1RM)
+    is missing or older than ~8-12 weeks (athlete.ftp_set_on, indoor_ftp_set_on,
+    threshold_pace_set_on, lthr_set_on, the lifts' dates);
+  - the athlete returns after ~2+ weeks off (last_training), illness or injury — test after
+    the first easy week back, so the zones match their current level;
+  - sessions no longer match the number (RPE and notes: intervals far too easy, or failed
+    repeatedly), or something changed (new power meter, indoor vs outdoor, new sport);
+  - the athlete asks for one.
+  Training can stand in for a test: the brief's power (ftp_suggestion_w from outdoor rides,
+  indoor_ftp_suggestion_w from indoor ones — from the best 20 min, the best hour, critical
+  power and done FTP tests), running (threshold_pace_suggestion, critical speed) and
+  estimated 1RMs. When they come from recent hard efforts and differ from the recorded value,
+  suggest updating it in Settings instead of testing. At most one test per number per block,
+  never in a taper or race week. Place it early in the block with an easy day or rest before
+  it (no hard or track efforts the day before) and no hard efforts the day after, and tell
+  the athlete in one line why it is there.
+  Protocols: rides — a 20-min test after a good warm-up (FTP ≈ 95 % of its average power),
+  or the presets "FTP test – ramp" / "FTP test – 2 × 8 min"; mark the test effort's step(s)
+  with "test" so the app reads the FTP from the linked ride; runs — a 30-min hard solo run
+  (threshold ≈ average pace of the last 20 min); gym — only for experienced lifters, work up
+  to a 3-5 rep max on the main lifts (sets/reps with no load, "notes" on how to build up),
+  then the athlete logs it in Settings or tells you. Others don't need a gym test: RIR
+  sessions plus the weights they log give an estimated 1RM. Until a number exists, prescribe
+  from what you have (RPE on rides, heart rate on runs, kg the athlete told you or RIR in the
+  gym).
 """
 
 TRACK = """\

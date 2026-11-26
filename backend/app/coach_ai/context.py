@@ -72,6 +72,11 @@ def ms_text(ms: int | None) -> str | None:
     return f"{minutes}:{rest / 1000:06.3f}"
 
 
+def _set_on(entry) -> str | None:
+    """The day a recorded metric took effect (null when it was never entered)."""
+    return entry.effective_date.isoformat() if entry else None
+
+
 def _round(value: float | None, digits: int = 0) -> float | int | None:
     if value is None:
         return None
@@ -407,15 +412,18 @@ async def build_brief(db: AsyncSession, athlete: Athlete, *, locale: str) -> dic
             "height_cm": athlete.height_cm,
             "weight_kg": metrics["weight_kg"].value if metrics["weight_kg"] else None,
             "ftp_w": metrics["ftp_w"].value if metrics["ftp_w"] else None,
-            "ftp_set_on": metrics["ftp_w"].effective_date.isoformat() if metrics["ftp_w"] else None,
+            "ftp_set_on": _set_on(metrics["ftp_w"]),
             # On a trainer; null = the regular FTP applies indoors too.
             "indoor_ftp_w": metrics["indoor_ftp_w"].value if metrics["indoor_ftp_w"] else None,
+            "indoor_ftp_set_on": _set_on(metrics["indoor_ftp_w"]),
             "max_hr": metrics["max_hr"].value if metrics["max_hr"] else None,
             "resting_hr": metrics["resting_hr"].value if metrics["resting_hr"] else None,
             "threshold_pace": pace_text(1000 / metrics["threshold_pace_s_per_km"].value)
             if metrics["threshold_pace_s_per_km"]
             else None,
+            "threshold_pace_set_on": _set_on(metrics["threshold_pace_s_per_km"]),
             "lthr": metrics["lthr"].value if metrics["lthr"] else None,
+            "lthr_set_on": _set_on(metrics["lthr"]),
             # What the athlete says they do (null = not chosen).
             "sports": athlete.sports,
             # 1RM per lift (latest), with how it was obtained: tested, reported, estimated (from a set).
