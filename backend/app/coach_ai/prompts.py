@@ -30,9 +30,9 @@ Workout step tree (the app validates it; at most 100 steps + repeat markers):
   or "gear"; targets: "pace": {"unit": "threshold_pct", "low": n, "high"?: n} (% of threshold
   *speed*: 100 = threshold pace, 105 = faster, 80 = easy) or {"unit": "s_per_km", "low": faster
   s/km, "high"?: slower s/km} (270-280 = 4:30-4:40/km), "heart_rate": {"unit":
-  "lthr_pct"|"max_hr_pct"|"bpm", "low": n, "high"?: n}, "cadence" in steps/min, "rpe".
+  "lthr_pct"|"max_hr_pct"|"bpm", "low": n, "high"?: n}, "rpe"; never a "cadence".
   Prefer "threshold_pct" when the athlete has a threshold pace, heart rate (% LTHR) when they
-  only have an LTHR, RPE otherwise. A run's power is never a target.
+  only have an LTHR, RPE otherwise. A run's power and cadence are never targets.
 - Gym workouts: "sport": "strength". One step per exercise:
   {"kind": "work", "lift"?: one of {lifts} (when the exercise is one; else "label" names it),
   "label"?, "sets": n, "reps": n, "per_side"?: true (reps are each leg/arm),

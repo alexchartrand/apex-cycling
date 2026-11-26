@@ -298,7 +298,8 @@ function StepCard({ step, shared, first, last }: { step: DraftStep; shared: Shar
         )}
 
         <div className="workout-editor__group">
-          {(!gym || step.cadenceLow !== "" || step.cadenceHigh !== "") && (
+          {/* No cadence target on a run or in the gym: only shown to clear an old one. */}
+          {((!gym && !running) || step.cadenceLow !== "" || step.cadenceHigh !== "") && (
             <>
               <Input
                 label={t("editor.cadence")}

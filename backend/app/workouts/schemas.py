@@ -308,7 +308,7 @@ def _all_steps(items: list) -> list[WorkoutStep]:
 
 
 def check_sport(sport: str, items: list) -> None:
-    """A run has no laps, track events or gears; a ride has no pace; a gym
+    """A run has no laps, track events, gears or cadence targets; a ride has no pace; a gym
     session is exercises (sets, reps, load, rest) or timed or open steps with
     heart-rate targets, and only a gym session has exercises. RPE is still
     read on a gym step (workouts made before loads existed)."""
@@ -323,8 +323,8 @@ def check_sport(sport: str, items: list) -> None:
             raise ValueError(
                 "A gym workout has no distances, laps, track events, gears, power or cadence targets"
             )
-        if sport == "running" and (step.is_track or step.gear is not None):
-            raise ValueError("A running workout has no laps, track events or gears")
+        if sport == "running" and (step.is_track or step.gear is not None or step.cadence is not None):
+            raise ValueError("A running workout has no laps, track events, gears or cadence targets")
         if sport != "running" and step.pace is not None:
             raise ValueError("A pace target is for a running workout")
         if sport != "strength" and step.is_gym:

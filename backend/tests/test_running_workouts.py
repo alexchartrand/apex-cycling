@@ -54,6 +54,8 @@ def _items(steps=CRUISE):
 def test_a_run_has_no_track_steps_and_a_ride_no_pace():
     with pytest.raises(ValidationError, match="no laps"):
         WorkoutWrite(name="x", sport="running", steps=[{"laps": 4}])
+    with pytest.raises(ValidationError, match="cadence"):
+        WorkoutWrite(name="x", sport="running", steps=[{"duration_s": 60, "cadence": {"low": 170}}])
     with pytest.raises(ValidationError, match="pace target"):
         WorkoutWrite(name="x", steps=[{"duration_s": 60, "pace": {"unit": "threshold_pct", "low": 90}}])
     with pytest.raises(ValidationError, match="2:00–15:00"):
