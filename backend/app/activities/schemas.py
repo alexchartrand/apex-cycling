@@ -81,8 +81,9 @@ class CriticalPowerRead(BaseModel):
 class FtpSuggestion(BaseModel):
     ftp_w: float
     # "best_20min": 95 % of the best power over `source_duration_s` (the source_*
-    # fields); "critical_power": 96 % of `cp_w`, when there is no 20-minute effort.
-    basis: Literal["best_20min", "critical_power"] = "best_20min"
+    # fields); "best_60min": the best hour itself, when it is higher;
+    # "critical_power": 96 % of `cp_w`, when there is no 20-minute effort.
+    basis: Literal["best_20min", "best_60min", "critical_power"] = "best_20min"
     source_duration_s: int | None = None
     source_activity_id: uuid.UUID | None = None
     source_power_w: float | None = None

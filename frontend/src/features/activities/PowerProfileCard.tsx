@@ -118,6 +118,8 @@ function FtpSuggestionPrompt({ athleteId, profile, kind }: { athleteId: string; 
         <span className="power-profile__basis">
           {suggestion.basis === "critical_power"
             ? t("profile.basisCp", { power: fmt.number(suggestion.cp_w ?? suggestion.ftp_w / 0.96, 0) })
+            : suggestion.basis === "best_60min"
+            ? t("profile.basisHour", { power: fmt.number(suggestion.source_power_w ?? suggestion.ftp_w, 0) })
             : t("profile.basis", {
                 duration: durationLabel(suggestion.source_duration_s ?? 1200),
                 power: fmt.number(suggestion.source_power_w ?? suggestion.ftp_w / 0.95, 0),

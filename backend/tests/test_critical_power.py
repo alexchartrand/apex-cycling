@@ -54,6 +54,15 @@ def test_ftp_estimate_is_95_percent_of_the_best_20_minutes():
     assert estimate_ftp(_curve(300, 20_000)).basis == "best_20min"
 
 
+def test_the_best_hour_is_the_ftp_when_it_beats_95_percent_of_20_minutes():
+    estimate = estimate_ftp([(1200, 300.0), (3600, 292.0)])  # an even-paced hour
+    assert estimate is not None and estimate.basis == "best_60min"
+    assert estimate.ftp_w == pytest.approx(292.0)
+    assert (estimate.source_duration_s, estimate.source_power_w) == (3600, 292.0)
+    # An easier hour stays below the 20-minute rule.
+    assert estimate_ftp([(1200, 300.0), (3600, 250.0)]).basis == "best_20min"
+
+
 def test_without_20_minutes_the_ftp_estimate_is_96_percent_of_cp():
     estimate = estimate_ftp(_curve(300, 20_000, (180, 300, 480, 720, 900)))
     assert estimate is not None and estimate.basis == "critical_power"
@@ -112,6 +121,22 @@ async def test_power_profile_suggests_an_ftp_until_the_athlete_has_one(client):
     # A window that predates the ride sees no power at all.
     assert (await client.get(f"/athletes/{athlete_id}/power-profile?days=14")).status_code == 200
     assert (await client.get(f"/athletes/{athlete_id}/power-profile?days=3")).status_code == 422
+
+
+async def test_a_steady_hour_is_suggested_as_the_ftp(client):
+    await _signup(client, "rider@example.com")
+    athlete_id = (await client.get("/athletes/me")).json()["id"]
+    start = datetime.now(timezone.utc) - timedelta(days=10)
+    fit = build_fit(start, [{"t": t, "power": 280, "speed": 10.0, "distance": 10.0 * t} for t in range(3700)])
+    uploaded = await client.post(
+        f"/athletes/{athlete_id}/activities/upload", files=[("files", ("a.fit", fit, "application/octet-stream"))]
+    )
+    assert uploaded.json()[0]["status"] == "created"
+
+    suggestion = (await client.get(f"/athletes/{athlete_id}/power-profile")).json()["ftp_suggestion"]
+    assert suggestion["basis"] == "best_60min"
+    assert suggestion["ftp_w"] == pytest.approx(280, abs=1)
+    assert suggestion["source_duration_s"] == 3600
 
 
 async def test_without_a_20_minute_effort_the_ftp_comes_from_cp(client):

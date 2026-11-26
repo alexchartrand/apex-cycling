@@ -87,6 +87,15 @@ describe("PowerProfileCard", () => {
     });
   });
 
+  it("explains a suggestion that comes from the best hour", async () => {
+    current = {
+      ...profile,
+      ftp_suggestion: { ftp_w: 292, basis: "best_60min", source_duration_s: 3600, source_activity_id: "act1", source_power_w: 292 },
+    };
+    renderCard();
+    expect(await screen.findByText(/(Your best hour|Votre meilleure heure), 292 W/)).toBeInTheDocument();
+  });
+
   it("explains a suggestion that comes from critical power", async () => {
     current = {
       ...profile,

@@ -162,8 +162,9 @@ export interface CriticalPower {
 
 export interface FtpSuggestion {
   ftp_w: number;
-  /** best_20min: 95 % of `source_power_w` over `source_duration_s`; critical_power: 96 % of `cp_w` (no 20-minute effort). */
-  basis?: "best_20min" | "critical_power";
+  /** best_20min: 95 % of `source_power_w` over `source_duration_s`; best_60min: the best hour itself (when higher);
+   * critical_power: 96 % of `cp_w` (no 20-minute effort). */
+  basis?: "best_20min" | "best_60min" | "critical_power";
   source_duration_s: number | null;
   source_activity_id: string | null;
   source_power_w: number | null;
