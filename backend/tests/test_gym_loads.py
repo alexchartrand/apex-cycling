@@ -126,6 +126,53 @@ def test_a_gym_exercise_downloads_as_reps_steps_with_their_weight_and_rests():
     assert unknown.get("exercise_weight") is None
 
 
+PLANK = {"label": "Plank", "sets": 3, "hold_s": 30, "rest_s": 45}
+SIDE_PLANK = {"label": "Side plank", "sets": 2, "hold_s": 90, "per_side": True}
+
+
+def test_a_hold_is_sets_of_seconds_instead_of_reps():
+    assert WorkoutWrite(name="Core", sport="strength", steps=[PLANK]).sport == "strength"
+    with pytest.raises(ValidationError, match="gym workout"):
+        WorkoutWrite(name="Ride", sport="cycling", steps=[PLANK])
+    for extra in ({"reps": 10}, {"duration_s": 60}):
+        with pytest.raises(ValidationError, match="held set"):
+            WorkoutStep.model_validate(PLANK | extra)
+    with pytest.raises(ValidationError, match="number of reps"):
+        WorkoutStep.model_validate(PLANK | {"load": {"unit": "rir", "low": 2}})
+    items = _ITEMS.validate_python([PLANK, SIDE_PLANK])
+    assert infer_sport(items) == "strength"
+    est = estimate(items, sport="strength")
+    assert est.duration_s == (3 * 30 + 2 * 45) + 2 * 180
+    plank, side = (WorkoutStep.model_validate(s) for s in (PLANK, SIDE_PLANK))
+    assert step_cue(plank, "en") == "Plank – 3×30 s – rest 0:45"
+    assert step_cue(side, "fr") == "Side plank – 2×1:30 de chaque côté"
+    assert " 3m " in step_line(plank, "en")
+    content = export_workout(
+        ExportFormat.FIT,
+        name="Core",
+        description=None,
+        tags=[],
+        items=items,
+        context=ExportContext(locale="en", sport="strength"),
+        created=datetime(2026, 6, 1, tzinfo=timezone.utc),
+    ).content
+    with fitdecode.FitReader(io.BytesIO(content), check_crc=fitdecode.CrcCheck.RAISE) as reader:
+        steps = [
+            {x.name: x.value for x in f.fields}
+            for f in reader
+            if isinstance(f, fitdecode.FitDataMessage) and f.name == "workout_step"
+        ]
+    hold, rest, repeat, side_hold, side_repeat = steps
+    assert hold["duration_type"] == "time" and hold["duration_time"] == pytest.approx(30)
+    assert rest["intensity"] == "rest" and rest["duration_time"] == pytest.approx(45)
+    assert repeat["repeat_steps"] == 3
+    assert side_hold["duration_time"] == pytest.approx(180) and side_repeat["repeat_steps"] == 2
+
+
+def test_the_prompt_writes_holds_with_hold_s():
+    assert '"hold_s"' in prompts.STEP_FORMAT
+
+
 def test_training_plans_carry_known_strength_goals_by_priority():
     plan = TrainingPlanWrite(
         name="Hiver",

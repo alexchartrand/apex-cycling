@@ -190,6 +190,20 @@ describe("validation", () => {
     expect([again.lengthMode, again.sets, again.reps]).toEqual(["sets", "3", "5"]);
   });
 
+  it("a hold is sets of seconds instead of reps", () => {
+    const gym = (patch: Partial<DraftStep>): WorkoutDraft => ({ ...withStep(patch), sport: "strength" });
+    const plank: Partial<DraftStep> = { lengthMode: "sets", label: "Plank", sets: "3", reps: "", hold: "0:30", rest: "45" };
+    expect(errorsOf(gym(plank))).toEqual([]);
+    const payload = draftPayload({ ...gym(plank), name: "Core" })!;
+    expect(payload.steps[0]).toMatchObject({ sets: 3, hold_s: 30, rest_s: 45, duration_s: null });
+    expect(payload.steps[0]).not.toHaveProperty("reps");
+    const again = draftFrom({ name: "x", description: null, tags: [], sport: "strength", steps: payload.steps }, en).steps[0] as DraftStep;
+    expect([again.lengthMode, again.sets, again.hold]).toEqual(["sets", "3", "30"]);
+    expect(errorsOf(gym({ ...plank, reps: "10" }))).toEqual(["hold"]);
+    expect(errorsOf(gym({ ...plank, hold: "20:00" }))).toEqual(["hold"]);
+    expect(errorsOf(gym({ ...plank, hold: "" }))).toEqual(["reps"]);
+  });
+
   it("a gym step is timed or open with heart rate and RPE only", () => {
     const gym = (patch: Partial<DraftStep>): WorkoutDraft => ({ ...withStep(patch), sport: "strength" });
     expect(errorsOf(gym({ duration: "15:00", rpe: "8", hrUnit: "lthr_pct", hrLow: "80" }))).toEqual([]);

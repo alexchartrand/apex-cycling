@@ -31,7 +31,7 @@ export function loadText(step: WorkoutStep, oneRms: Record<string, number>, word
 }
 
 /**
- * A gym exercise as read: the volume ("4 × 5", "3 × 8 each side") and the
+ * A gym exercise as read: the volume ("4 × 5", "3 × 8 each side", "3 × 30 s") and the
  * rest of it (load, rest, tempo). Null volume for a step that isn't one. Pure.
  */
 export function strengthTargetText(
@@ -40,7 +40,8 @@ export function strengthTargetText(
   words: StrengthWords,
   number: (v: number) => string,
 ): { volume: string | null; details: string[] } {
-  const counts = [step.sets, step.reps].filter((n): n is number => n != null);
+  const hold = step.hold_s == null ? null : step.hold_s < 60 ? `${step.hold_s} s` : restClock(step.hold_s);
+  const counts = [step.sets, step.reps, hold].filter((n): n is number | string => n != null);
   const volume = counts.length > 0 ? `${counts.join(" × ")}${step.per_side ? ` ${words.perSide}` : ""}` : null;
   const details = [
     loadText(step, oneRms, words, number),

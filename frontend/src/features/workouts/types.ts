@@ -112,10 +112,11 @@ export interface WorkoutStep {
   start_type: "standing" | "flying" | null;
   target_time_ms: number | null;
   gear: GearRatio | null;
-  /** Gym: one exercise, sets × reps (each side when `per_side`) at a load, rests between sets, a plain-words tempo. */
+  /** Gym: one exercise, sets × reps (or × `hold_s` seconds for a plank-like hold; each side when `per_side`) at a load, rests between sets, a plain-words tempo. */
   lift?: LiftKey | null;
   sets?: number | null;
   reps?: number | null;
+  hold_s?: number | null;
   per_side?: boolean | null;
   load?: LoadTarget | null;
   rest_s?: number | null;

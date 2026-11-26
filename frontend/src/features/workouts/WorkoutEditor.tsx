@@ -412,7 +412,7 @@ function StepCard({ step, shared, first, last }: { step: DraftStep; shared: Shar
   );
 }
 
-/** A gym exercise: the lift (for a % of 1RM), sets × reps, its load, the rest and a plain-words tempo. */
+/** A gym exercise: the lift (for a % of 1RM), sets × reps or × a hold, its load, the rest and a plain-words tempo. */
 function GymFields({
   step,
   set,
@@ -437,6 +437,7 @@ function GymFields({
         </Select>
         <Input label={t("editor.sets")} type="number" inputMode="numeric" min={LIMITS.sets.min} max={LIMITS.sets.max} value={step.sets} error={error("sets")} onChange={(e) => set({ sets: e.target.value })} />
         <Input label={t("editor.reps")} type="number" inputMode="numeric" min={LIMITS.reps.min} max={LIMITS.reps.max} value={step.reps} error={error("reps")} onChange={(e) => set({ reps: e.target.value })} />
+        <Input label={t("editor.hold")} inputMode="numeric" placeholder="0:30" hint={t("editor.holdHint")} value={step.hold} error={error("hold")} onChange={(e) => set({ hold: e.target.value })} />
         <Checkbox label={t("editor.perSide")} checked={step.perSide} onChange={(e) => set({ perSide: e.target.checked })} />
       </div>
       <div className="workout-editor__group">

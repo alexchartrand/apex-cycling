@@ -21,7 +21,8 @@ then power or cadence — the first two the step has.
 A gym exercise with sets and reps (and no time of its own) is a reps step
 (FIT duration `reps`, each side counted for unilateral work) with its
 weight in kg when the load gives one (kg, or % 1RM with the athlete's 1RM),
-then a rest step of its `rest_s`, both repeated `sets` times.
+then a rest step of its `rest_s`, both repeated `sets` times; a held set
+(`hold_s`) is a timed step the same way.
 """
 
 import struct
@@ -164,7 +165,10 @@ def _step_fields(index: int, step: WorkoutStep, context: ExportContext) -> list[
     if name:
         fields.append((0, _STRING, _text(name, MAX_NAME_BYTES)))
     if _is_set_exercise(step):
-        fields += [(1, _ENUM, _DURATION_REPS), (2, _UINT32, step.reps * (2 if step.per_side else 1))]
+        if step.hold_s is not None:
+            fields += [(1, _ENUM, _DURATION_TIME), (2, _UINT32, step.hold_s * (2 if step.per_side else 1) * 1000)]
+        else:
+            fields += [(1, _ENUM, _DURATION_REPS), (2, _UINT32, step.reps * (2 if step.per_side else 1))]
         if (kg := _load_kg(step, context)) is not None:
             fields += [(12, _UINT16, round(kg * 100)), (13, _UINT16, _WEIGHT_UNIT_KG)]
     elif step.duration_s is not None:
@@ -185,7 +189,7 @@ def _step_fields(index: int, step: WorkoutStep, context: ExportContext) -> list[
 
 
 def _is_set_exercise(step: WorkoutStep) -> bool:
-    return step.reps is not None and step.duration_s is None
+    return (step.reps is not None or step.hold_s is not None) and step.duration_s is None
 
 
 def _load_kg(step: WorkoutStep, context: ExportContext) -> float | None:

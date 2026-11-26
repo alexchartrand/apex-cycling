@@ -197,7 +197,8 @@ class WorkoutStep(BaseModel):
     optional: power, cadence, pace (running), heart rate, an RPE, or just
     the label and notes. Cadence is rpm on a bike, steps/min on foot.
     A gym step is one exercise: sets × reps (each side when `per_side`) at
-    a load, with a rest between sets and a plain-words tempo."""
+    a load, with a rest between sets and a plain-words tempo; a hold (plank,
+    wall sit…) has `hold_s` seconds per set instead of reps."""
 
     type: Literal["step"] = "step"
     kind: StepKind = StepKind.WORK
@@ -220,6 +221,7 @@ class WorkoutStep(BaseModel):
     lift: str | None = None
     sets: int | None = Field(default=None, ge=1, le=20)
     reps: int | None = Field(default=None, ge=1, le=100)
+    hold_s: int | None = Field(default=None, ge=1, le=600)  # a held set: seconds instead of reps
     per_side: bool | None = None  # reps are each side (unilateral work)
     load: LoadTarget | None = None
     rest_s: int | None = Field(default=None, ge=0, le=900)
@@ -234,6 +236,8 @@ class WorkoutStep(BaseModel):
         lengths = [v for v in (self.duration_s, self.distance_m, self.laps) if v is not None]
         if len(lengths) > 1:
             raise ValueError("A step lasts a time, a distance or a number of laps, not several")
+        if self.hold_s is not None and (self.reps is not None or lengths):
+            raise ValueError("A held set lasts its hold: no reps, time, distance or laps with it")
         if self.lift is not None and self.lift not in LIFTS:
             raise ValueError(f"Unknown lift {self.lift!r}")
         if self.load is not None and self.load.unit == "one_rm_pct" and self.lift is None:
@@ -261,6 +265,7 @@ class WorkoutStep(BaseModel):
             self.lift is not None
             or self.sets is not None
             or self.reps is not None
+            or self.hold_s is not None
             or self.load is not None
             or self.rest_s is not None
             or self.tempo is not None
@@ -309,7 +314,7 @@ def _all_steps(items: list) -> list[WorkoutStep]:
 
 def check_sport(sport: str, items: list) -> None:
     """A run has no laps, track events, gears or cadence targets; a ride has no pace; a gym
-    session is exercises (sets, reps, load, rest) or timed or open steps with
+    session is exercises (sets, reps or holds, load, rest) or timed or open steps with
     heart-rate targets, and only a gym session has exercises. RPE is still
     read on a gym step (workouts made before loads existed)."""
     for step in _all_steps(items):

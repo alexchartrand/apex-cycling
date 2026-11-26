@@ -35,15 +35,17 @@ Workout step tree (the app validates it; at most 100 steps + repeat markers):
   only have an LTHR, RPE otherwise. A run's power and cadence are never targets.
 - Gym workouts: "sport": "strength". One step per exercise:
   {"kind": "work", "lift"?: one of {lifts} (when the exercise is one; else "label" names it),
-  "label"?, "sets": n, "reps": n, "per_side"?: true (reps are each leg/arm),
+  "label"?, "sets": n, "reps": n (or "hold_s"), "per_side"?: true (reps are each leg/arm),
   "load"?: {"unit": "one_rm_pct"|"kg"|"rir", "low": n, "high"?: n}, "rest_s": seconds between sets,
   "tempo"?: a few plain words ("explosive up", "3 s down, fast up"), "notes"?: intent or cues}.
   The app works out each exercise's time from sets, reps and rests: no "duration_s" on an exercise.
   Choose the load unit: "one_rm_pct" (needs "lift") when the brief's athlete.lifts has that
   lift's 1RM; else "kg" when the athlete told or logged a recent weight for it; else "rir"
   (reps in reserve: the athlete picks the weight that leaves that many reps; needs "reps"), and
-  say in "notes" to log the weight used. Bodyweight exercises (jumps, planks, Nordic curls…):
-  sets and reps (or "duration_s" for a hold) with no load. NEVER put "rpe" on a gym step.
+  say in "notes" to log the weight used. Bodyweight exercises (jumps, Nordic curls…): sets and
+  reps with no load. A hold (plank, side plank, wall sit, Copenhagen plank…): "sets" and
+  "hold_s" (seconds per set, per side with "per_side") instead of "reps" — e.g. {"label":
+  "Planche", "sets": 3, "hold_s": 30, "rest_s": 45}. NEVER put "rpe" on a gym step.
   Warm-up first (a timed step: mobility, ramp-up sets), no distance, laps, power, cadence or pace.
   A gym workout fits a plan of any sport.
 """.replace("{lifts}", ", ".join(LIFT_KEYS))

@@ -1,6 +1,6 @@
 """What a step tells the rider, as one line of text: label, event and start,
 laps, target time, gear, RPE and notes ("Flying – flying 200 (flying
-start) – 11.200 s – 50×15"); a gym step's exercise, sets × reps, load,
+start) – 11.200 s – 50×15"); a gym step's exercise, sets × reps (or × a hold), load,
 rest and tempo ("Back squat – 4×5 @ 80 % 1RM (≈ 100 kg) – rest 2:00 –
 explosive up"). The Intervals.icu text, the FIT step notes,
 Zwift's text events and the ERG/MRC course text all show it. Pure.
@@ -71,8 +71,11 @@ def gym_parts(step: WorkoutStep, locale: str = DEFAULT_LOCALE, one_rm_kg: float 
     words = _WORDS.get(locale, _WORDS[DEFAULT_LOCALE])
     parts: list[str] = []
     volume = ""
-    if step.sets is not None or step.reps is not None:
-        volume = "×".join(str(n) for n in (step.sets, step.reps) if n is not None)
+    hold = f"{step.hold_s} s" if step.hold_s is not None and step.hold_s < 60 else None
+    if step.hold_s is not None and hold is None:
+        hold = _clock(step.hold_s)
+    if step.sets is not None or step.reps is not None or hold:
+        volume = "×".join(str(n) for n in (step.sets, step.reps, hold) if n is not None)
         if step.per_side:
             volume += f" {words['per_side']}"
     load = load_text(step, locale, one_rm_kg)

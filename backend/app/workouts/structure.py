@@ -13,7 +13,7 @@ when unknown); its intensity is the share of threshold speed (rTSS), else of
 LTHR, else the RPE's.
 
 A gym step without a time of its own lasts its sets (`GYM_SECONDS_PER_REP`
-a rep, each side for unilateral work, plus the rests); its intensity comes
+a rep, or its `hold_s`, each side for unilateral work, plus the rests); its intensity comes
 from its load (`gym_intensity`, a heuristic in the sRPE range).
 """
 
@@ -97,9 +97,11 @@ def step_duration_s(
     """None for an open step."""
     if step.duration_s is not None:
         return float(step.duration_s)
-    if step.sets is not None and step.reps is not None:
-        per_set = step.reps * (2 if step.per_side else 1) * GYM_SECONDS_PER_REP
-        return step.sets * per_set + (step.sets - 1) * (step.rest_s or 0)
+    if step.hold_s is not None or (step.sets is not None and step.reps is not None):
+        sets = step.sets or 1
+        per_set = step.hold_s if step.hold_s is not None else step.reps * GYM_SECONDS_PER_REP
+        per_set *= 2 if step.per_side else 1
+        return sets * per_set + (sets - 1) * (step.rest_s or 0)
     distance = step_distance_m(step, track_length_m)
     if distance is None:
         return None

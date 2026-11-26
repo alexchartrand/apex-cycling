@@ -46,6 +46,8 @@ describe("strengthTargetText", () => {
     );
     expect(strengthTargetText(step({ sets: 3, reps: 5 }), {}, words, number)).toEqual({ volume: "3 × 5", details: [] });
     expect(strengthTargetText(step({ duration_s: 600 }), {}, words, number).volume).toBeNull();
+    expect(strengthTargetText(step({ sets: 3, hold_s: 30, rest_s: 45 }), {}, words, number)).toEqual({ volume: "3 × 30 s", details: ["rest 0:45"] });
+    expect(strengthTargetText(step({ sets: 2, hold_s: 90, per_side: true }), {}, words, number).volume).toBe("2 × 1:30 each side");
   });
 });
 

@@ -43,6 +43,7 @@ export const LIMITS = {
   /** Gym. */
   sets: { min: 1, max: 20 },
   reps: { min: 1, max: 100 },
+  holdS: 600,
   oneRmPct: { min: 20, max: 110 },
   kg: { min: 0.5, max: 500 },
   rir: { min: 0, max: 5 },
@@ -55,7 +56,7 @@ export const LIMITS = {
   tagLength: 30,
 } as const;
 
-/** "sets": a gym exercise, as long as its sets, reps and rests. */
+/** "sets": a gym exercise, as long as its sets (of reps or of a hold) and rests. */
 export type LengthMode = "time" | "distance" | "laps" | "open" | "sets";
 
 export type DraftStep = {
@@ -93,6 +94,8 @@ export type DraftStep = {
   lift: "" | LiftKey;
   sets: string;
   reps: string;
+  /** Seconds per set instead of reps (a plank), typed like a duration. */
+  hold: string;
   perSide: boolean;
   /** "" = no load (bodyweight). */
   loadUnit: "" | "one_rm_pct" | "kg" | "rir";
@@ -126,6 +129,7 @@ export type StepField =
   | "sport"
   | "sets"
   | "reps"
+  | "hold"
   | "loadLow"
   | "loadHigh"
   /** A % of 1RM load without its lift. */
@@ -224,6 +228,7 @@ export function newStep(kind: StepKind = "work", duration = "5:00"): DraftStep {
     lift: "",
     sets: "",
     reps: "",
+    hold: "",
     perSide: false,
     loadUnit: "",
     loadLow: "",
@@ -256,7 +261,7 @@ type Fmt = Pick<Formatters, "seconds" | "lapTime" | "language">;
 function stepDraft(step: WorkoutStep, fmt: Fmt): DraftStep {
   const decimal = fmt.language === "fr" ? "," : ".";
   const lengthMode: LengthMode =
-    step.duration_s != null ? "time" : step.distance_m != null ? "distance" : step.laps != null ? "laps" : step.reps != null ? "sets" : "open";
+    step.duration_s != null ? "time" : step.distance_m != null ? "distance" : step.laps != null ? "laps" : step.reps != null || step.hold_s != null ? "sets" : "open";
   return {
     ...newStep(step.kind ?? "work", ""),
     label: step.label ?? "",
@@ -285,6 +290,7 @@ function stepDraft(step: WorkoutStep, fmt: Fmt): DraftStep {
     lift: (LIFT_KEYS as readonly string[]).includes(step.lift ?? "") ? (step.lift as LiftKey) : "",
     sets: numberText(step.sets, decimal),
     reps: numberText(step.reps, decimal),
+    hold: step.hold_s != null ? durationToInput(step.hold_s) : "",
     perSide: step.per_side === true,
     loadUnit: step.load?.unit ?? "",
     loadLow: numberText(step.load?.low, decimal),
@@ -433,6 +439,7 @@ export function hasGymFields(step: DraftStep): boolean {
     step.lift !== "" ||
     step.sets.trim() !== "" ||
     step.reps.trim() !== "" ||
+    step.hold.trim() !== "" ||
     step.perSide ||
     step.loadUnit !== "" ||
     step.rest.trim() !== "" ||
@@ -445,7 +452,10 @@ function gymErrors(step: DraftStep): StepField[] {
   const sets = parseNumber(step.sets);
   const reps = parseNumber(step.reps);
   if ((step.lengthMode === "sets" || sets != null) && !inRange(sets, LIMITS.sets.min, LIMITS.sets.max, true)) errors.push("sets");
-  if ((step.lengthMode === "sets" || reps != null || step.loadUnit === "rir") && !inRange(reps, LIMITS.reps.min, LIMITS.reps.max, true)) errors.push("reps");
+  const holding = step.hold.trim() !== "";
+  if (holding && (reps != null || step.lengthMode !== "sets" || !inRange(parseDuration(step.hold), 1, LIMITS.holdS))) errors.push("hold");
+  else if (((step.lengthMode === "sets" && !holding) || reps != null || step.loadUnit === "rir") && !inRange(reps, LIMITS.reps.min, LIMITS.reps.max, true))
+    errors.push("reps");
   if (step.loadUnit !== "") {
     const { min, max } = step.loadUnit === "one_rm_pct" ? LIMITS.oneRmPct : step.loadUnit === "kg" ? LIMITS.kg : LIMITS.rir;
     const low = parseNumber(step.loadLow);
@@ -549,6 +559,8 @@ function gymPayload(step: DraftStep): Partial<WorkoutStep> {
   if (step.lift !== "") out.lift = step.lift;
   if (sets != null) out.sets = sets;
   if (reps != null) out.reps = reps;
+  const hold = step.hold.trim() === "" ? null : parseDuration(step.hold);
+  if (hold != null) out.hold_s = hold;
   if (step.perSide) out.per_side = true;
   if (step.loadUnit !== "") out.load = { unit: step.loadUnit, low: parseNumber(step.loadLow)!, high: parseNumber(step.loadHigh) };
   const rest = step.rest.trim() === "0" ? 0 : parseDuration(step.rest);
