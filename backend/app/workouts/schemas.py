@@ -23,13 +23,22 @@ class StepKind(str, enum.Enum):
 
 
 class FtpTest(str, enum.Enum):
-    """The FTP test protocol a step is the effort of (a ride's step only); a
-    done plan with one, linked to a powered recording, suggests an FTP from it
-    (`critical_power.TEST_PROTOCOLS`)."""
+    """The test protocol a step is the effort of. A ride's (ramp / 20min / 8min)
+    is an FTP test: a done plan with one, linked to a powered ride, suggests an
+    FTP from it (`critical_power.TEST_PROTOCOLS`). A run's (`run_*`) is a
+    threshold-pace test: a done plan linked to a run suggests a threshold pace
+    (`running.TEST_PROTOCOLS`)."""
 
     RAMP = "ramp"
     TWENTY_MIN = "20min"
     EIGHT_MIN = "8min"
+    RUN_30MIN = "run_30min"
+    RUN_5K = "run_5k"
+    RUN_3K = "run_3k"
+
+
+RIDE_TESTS = frozenset({FtpTest.RAMP, FtpTest.TWENTY_MIN, FtpTest.EIGHT_MIN})
+RUN_TESTS = frozenset({FtpTest.RUN_30MIN, FtpTest.RUN_5K, FtpTest.RUN_3K})
 
 
 def ftp_test_in(raw_items: list[dict] | None) -> str | None:
@@ -215,7 +224,7 @@ class WorkoutStep(BaseModel):
     load: LoadTarget | None = None
     rest_s: int | None = Field(default=None, ge=0, le=900)
     tempo: str | None = Field(default=None, max_length=80)
-    # The effort of an FTP test (rides only).
+    # The effort of a test: FTP (rides) or threshold pace (runs, `run_*`).
     test: FtpTest | None = None
 
     _clean_text = field_validator("label", "notes", "tempo")(_blank_is_none)
@@ -320,8 +329,10 @@ def check_sport(sport: str, items: list) -> None:
             raise ValueError("A pace target is for a running workout")
         if sport != "strength" and step.is_gym:
             raise ValueError("Sets, reps, loads and lifts are for a gym workout")
-        if sport != "cycling" and step.test is not None:
+        if sport != "cycling" and step.test in RIDE_TESTS:
             raise ValueError("An FTP test is for a ride")
+        if sport != "running" and step.test in RUN_TESTS:
+            raise ValueError("A threshold-pace test is for a run")
 
 
 def structure_size(items: list[WorkoutStep | RepeatBlock | InnerRepeat]) -> int:

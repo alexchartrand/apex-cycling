@@ -4,6 +4,7 @@ import { useTranslation } from "react-i18next";
 import { Link } from "react-router-dom";
 import { Button, Card, EmptyState, PageHeader, Select, SkeletonGroup, StatTile, useToast } from "../components/ui";
 import { rangeBounds, type RangeKey } from "../features/activities/powerCurve";
+import type { ThresholdPaceSuggestion } from "../features/activities/types";
 import { useAthletePath, useCanEdit } from "../features/athletes/athleteScope";
 import { useActiveAthlete } from "../features/athletes/useActiveAthlete";
 import { useRecordMetrics } from "../features/athletes/useAthlete";
@@ -45,6 +46,14 @@ export function RunningPage() {
   const rows = effortRows(main.data ?? [], comparedBounds ? (other.data ?? []) : []);
   const noRuns = main.data?.length === 0 && (comparedBounds === null || other.data?.length === 0);
   const suggestion = profile.data?.threshold_pace_suggestion;
+  const lthr = profile.data?.lthr_suggestion;
+  const suggestionHint = (s: ThresholdPaceSuggestion): string => {
+    const date = fmt.date(s.source_date, "medium");
+    if (s.basis === "test_30min") return t("profile.suggestionFrom30min", { date, pace: paceText(s.source_pace_s_per_km) });
+    if (s.basis === "test_5k" || s.basis === "test_3k")
+      return t("profile.suggestionFromDistanceTest", { test: t(`profile.tests.${s.basis}`), date, time: raceTime(s.source_time_s) });
+    return s.basis === "critical_speed" ? t("profile.suggestionFromCs") : t("profile.suggestionFromRiegel");
+  };
   const cs = profile.data?.critical_speed;
   const label = (key: string) => (isRunningDistanceKey(key) ? t(`distances.${key}`) : key);
 
@@ -132,7 +141,7 @@ export function RunningPage() {
                     tone="highlight"
                     value={paceText(suggestion.threshold_pace_s_per_km)}
                     unit="/km"
-                    hint={suggestion.basis === "critical_speed" ? t("profile.suggestionFromCs") : t("profile.suggestionFromRiegel")}
+                    hint={suggestionHint(suggestion)}
                   />
                   {canEdit && (
                     <Button
@@ -142,6 +151,37 @@ export function RunningPage() {
                         try {
                           await record.mutateAsync({ effective_date: localIsoDate(), threshold_pace_s_per_km: Math.round(suggestion.threshold_pace_s_per_km) });
                           toast({ title: t("profile.applied"), tone: "success" });
+                        } catch (error) {
+                          toast({ title: errorMessage(error), tone: "error" });
+                        }
+                      }}
+                    >
+                      {t("profile.apply")}
+                    </Button>
+                  )}
+                </div>
+              )}
+              {lthr && (
+                <div className="running-profile__suggestion">
+                  <StatTile
+                    label={t("profile.lthrSuggestion")}
+                    tone="highlight"
+                    value={fmt.number(lthr.lthr, 0)}
+                    unit={t("profile.bpm")}
+                    hint={
+                      profile.data.lthr_current
+                        ? t("profile.lthrFromTestWithCurrent", { date: fmt.date(lthr.source_date, "medium"), current: fmt.number(profile.data.lthr_current, 0) })
+                        : t("profile.lthrFromTest", { date: fmt.date(lthr.source_date, "medium") })
+                    }
+                  />
+                  {canEdit && (
+                    <Button
+                      variant="secondary"
+                      loading={record.isPending}
+                      onClick={async () => {
+                        try {
+                          await record.mutateAsync({ effective_date: localIsoDate(), lthr: lthr.lthr });
+                          toast({ title: t("profile.lthrApplied"), tone: "success" });
                         } catch (error) {
                           toast({ title: errorMessage(error), tone: "error" });
                         }

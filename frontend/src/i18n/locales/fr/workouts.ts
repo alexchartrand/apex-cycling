@@ -81,7 +81,14 @@ export default {
     hang_clean: "Épaulé suspendu",
   },
   sports: { cycling: "Vélo", running: "Course", strength: "Musculation" },
-  ftpTests: { ramp: "Test en rampe", "20min": "Test de 20 minutes", "8min": "Test de 8 minutes" },
+  ftpTests: {
+    ramp: "Test en rampe",
+    "20min": "Test de 20 minutes",
+    "8min": "Test de 8 minutes",
+    run_30min: "Test de seuil de 30 minutes",
+    run_5k: "Test de seuil sur 5 km",
+    run_3k: "Test de seuil sur 3 km",
+  },
   steps: {
     times_one: "{{count}} ×",
     times_other: "{{count}} ×",
@@ -155,6 +162,7 @@ export default {
     rpe: "RPE",
     noRpe: "—",
     ftpTest: "Test FTP",
+    thresholdTest: "Test de seuil",
     noFtpTest: "Pas un test",
     event: "Épreuve",
     noEvent: "Aucune épreuve",

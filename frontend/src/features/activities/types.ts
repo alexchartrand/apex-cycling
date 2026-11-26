@@ -131,7 +131,10 @@ export interface RunningProfile {
   best_efforts: BestEffortPoint[];
   critical_speed: { cs_mps: number; d_prime_m: number; r_squared: number; points: number } | null;
   threshold_pace_current_s_per_km: number | null;
-  threshold_pace_suggestion: { threshold_pace_s_per_km: number; basis: "critical_speed" | "riegel" } | null;
+  threshold_pace_suggestion: ThresholdPaceSuggestion | null;
+  lthr_current?: number | null;
+  /** The newest done 30-minute test's heart rate over its best 20 minutes, when it differs from `lthr_current`. */
+  lthr_suggestion?: { lthr: number; source_plan_id: string; source_activity_id: string; source_date: string } | null;
   predictions: { distance_key: string; distance_m: number; time_s: number; source_key: string }[];
 }
 
@@ -244,4 +247,17 @@ export interface StravaStatus {
   strava_athlete_name: string | null;
   last_synced_at: string | null;
   runs: SyncRun[];
+}
+
+export interface ThresholdPaceSuggestion {
+  threshold_pace_s_per_km: number;
+  /** critical_speed: 95 % of CS; riegel: one-hour pace from the best effort nearest an hour;
+   * test_*: a done planned threshold test (`source_*`: the plan, run, day and what the run did). */
+  basis: "critical_speed" | "riegel" | "test_30min" | "test_5k" | "test_3k";
+  source_plan_id?: string | null;
+  source_activity_id?: string | null;
+  source_date?: string | null;
+  source_distance_key?: string | null;
+  source_time_s?: number | null;
+  source_pace_s_per_km?: number | null;
 }

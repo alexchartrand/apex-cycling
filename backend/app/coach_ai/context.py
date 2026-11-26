@@ -288,6 +288,8 @@ async def running_summary(db: AsyncSession, athlete: Athlete, *, days: int = 120
         "threshold_pace_suggestion": pace_text(1000 / profile.threshold_pace_suggestion.threshold_pace_s_per_km)
         if profile.threshold_pace_suggestion
         else None,
+        "threshold_pace_basis": profile.threshold_pace_suggestion.basis if profile.threshold_pace_suggestion else None,
+        "lthr_suggestion": profile.lthr_suggestion.lthr if profile.lthr_suggestion else None,
         "predicted": {p.distance_key: _duration_text(p.time_s) for p in profile.predictions},
     }
 

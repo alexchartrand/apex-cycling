@@ -78,7 +78,14 @@ export default {
     hang_clean: "Hang clean",
   },
   sports: { cycling: "Ride", running: "Run", strength: "Gym" },
-  ftpTests: { ramp: "Ramp test", "20min": "20-minute test", "8min": "8-minute test" },
+  ftpTests: {
+    ramp: "Ramp test",
+    "20min": "20-minute test",
+    "8min": "8-minute test",
+    run_30min: "30-minute threshold test",
+    run_5k: "5 km threshold test",
+    run_3k: "3 km threshold test",
+  },
   steps: {
     times_one: "{{count}} ×",
     times_other: "{{count}} ×",
@@ -152,6 +159,7 @@ export default {
     rpe: "RPE",
     noRpe: "—",
     ftpTest: "FTP test",
+    thresholdTest: "Threshold test",
     noFtpTest: "Not a test",
     event: "Event",
     noEvent: "No event",

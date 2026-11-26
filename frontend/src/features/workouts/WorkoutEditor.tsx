@@ -3,7 +3,7 @@ import { useState } from "react";
 import { useTranslation } from "react-i18next";
 import { Button, Checkbox, IconButton, Input, Select, Textarea } from "../../components/ui";
 import { EVENT_START_TYPES, STANDARD_EVENT_KEYS, type StandardEventKey } from "../records/types";
-import { FTP_TESTS, LIFT_KEYS, STEP_KINDS, type FtpTest, type LiftKey, type StepKind, type WorkoutSport } from "./types";
+import { LIFT_KEYS, STEP_KINDS, testsFor, type FtpTest, type LiftKey, type StepKind, type WorkoutSport } from "./types";
 import {
   LIMITS,
   appendNode,
@@ -330,15 +330,15 @@ function StepCard({ step, shared, first, last }: { step: DraftStep; shared: Shar
               ))}
             </Select>
           )}
-          {(cycling || step.ftpTest !== "") && (
+          {(cycling || running || step.ftpTest !== "") && (
             <Select
-              label={t("editor.ftpTest")}
+              label={running ? t("editor.thresholdTest") : t("editor.ftpTest")}
               value={step.ftpTest}
-              error={step.ftpTest !== "" && !cycling ? error("sport") : undefined}
+              error={step.ftpTest !== "" && !testsFor(shared.sport).includes(step.ftpTest) ? error("sport") : undefined}
               onChange={(e) => set({ ftpTest: e.target.value as "" | FtpTest })}
             >
               <option value="">{t("editor.noFtpTest")}</option>
-              {FTP_TESTS.map((test) => (
+              {testsFor(shared.sport).map((test) => (
                 <option key={test} value={test}>
                   {t(`ftpTests.${test}`)}
                 </option>

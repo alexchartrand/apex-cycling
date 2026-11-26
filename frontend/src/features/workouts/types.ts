@@ -120,12 +120,20 @@ export interface WorkoutStep {
   load?: LoadTarget | null;
   rest_s?: number | null;
   tempo?: string | null;
-  /** The effort of an FTP test (rides only): a done plan linked to a powered ride suggests an FTP from it. */
+  /** The effort of a test: an FTP test on a ride (a done plan linked to a powered ride suggests an FTP from it),
+   * a threshold-pace test on a run (`run_*`: a done plan linked to a run suggests a threshold pace). */
   test?: FtpTest | null;
 }
 
-export const FTP_TESTS = ["ramp", "20min", "8min"] as const;
+export const RIDE_TESTS = ["ramp", "20min", "8min"] as const;
+export const RUN_TESTS = ["run_30min", "run_5k", "run_3k"] as const;
+export const FTP_TESTS = [...RIDE_TESTS, ...RUN_TESTS] as const;
 export type FtpTest = (typeof FTP_TESTS)[number];
+
+/** The test protocols a workout of `sport` may mark (none for the gym). */
+export function testsFor(sport: WorkoutSport): readonly FtpTest[] {
+  return sport === "cycling" ? RIDE_TESTS : sport === "running" ? RUN_TESTS : [];
+}
 
 /** A repeat inside a repeat holds steps only: nesting stops at one level. */
 export interface InnerRepeat {

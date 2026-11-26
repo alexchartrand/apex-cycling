@@ -117,8 +117,29 @@ class CriticalSpeedRead(BaseModel):
 
 class ThresholdPaceSuggestion(BaseModel):
     threshold_pace_s_per_km: float
-    # "critical_speed" (95 % of CS) or "riegel" (one-hour pace from the best effort nearest an hour).
+    # "critical_speed" (95 % of CS) or "riegel" (one-hour pace from the best
+    # effort nearest an hour); "test_30min" / "test_5k" / "test_3k": a done
+    # planned test (`source_plan_id`) on the run `source_activity_id`, when it
+    # gives the faster threshold. For a test, `source_pace_s_per_km` over
+    # `source_time_s` is what the run did: its best 20 minutes of grade-adjusted
+    # pace (30-minute test) or its best `source_distance_key`.
     basis: str
+    source_plan_id: uuid.UUID | None = None
+    source_activity_id: uuid.UUID | None = None
+    source_date: date | None = None
+    source_distance_key: str | None = None
+    source_time_s: float | None = None
+    source_pace_s_per_km: float | None = None
+
+
+class LthrSuggestion(BaseModel):
+    """The threshold heart rate a done 30-minute running test gives: its
+    average heart rate over the best 20 minutes (Friel)."""
+
+    lthr: int
+    source_plan_id: uuid.UUID
+    source_activity_id: uuid.UUID
+    source_date: date
 
 
 class RacePredictionRead(BaseModel):
@@ -139,6 +160,9 @@ class RunningProfile(BaseModel):
     threshold_pace_current_s_per_km: float | None
     # Set only when it differs from the current threshold by more than a couple of percent.
     threshold_pace_suggestion: ThresholdPaceSuggestion | None
+    lthr_current: int | None = None
+    # From the newest done 30-minute test, when it differs by more than a couple of percent.
+    lthr_suggestion: LthrSuggestion | None = None
     predictions: list[RacePredictionRead]
 
 

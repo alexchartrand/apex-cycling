@@ -5,6 +5,7 @@ import {
   FTP_TESTS,
   LIFT_KEYS,
   isRepeat,
+  testsFor,
   type FtpTest,
   type InnerRepeat,
   type LiftKey,
@@ -100,7 +101,7 @@ export type DraftStep = {
   /** Typed like a duration ("2:00", "90"). */
   rest: string;
   tempo: string;
-  /** "" = not an FTP test effort (rides only). */
+  /** "" = not a test effort (FTP tests on rides, threshold tests on runs). */
   ftpTest: "" | FtpTest;
 };
 
@@ -464,7 +465,7 @@ function stepErrors(step: DraftStep, sport: WorkoutSport): StepField[] {
   if (sport === "strength") errors.push(...gymErrors(step));
   if (sport === "running" && (step.lengthMode === "laps" || step.eventKey !== "" || step.chainring.trim() !== "" || step.cog.trim() !== "")) errors.push("sport");
   if (sport !== "running" && step.paceUnit !== "") errors.push("sport");
-  if (sport !== "cycling" && step.ftpTest !== "") errors.push("sport");
+  if (step.ftpTest !== "" && !testsFor(sport).includes(step.ftpTest)) errors.push("sport");
   if (sport === "strength" && strengthMisfit(step)) errors.push("sport");
   if (step.paceUnit !== "") {
     const { min, max } = step.paceUnit === "threshold_pct" ? LIMITS.thresholdPct : LIMITS.paceS;

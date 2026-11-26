@@ -25,6 +25,7 @@ from app.activities.schemas import (
     RacePredictionRead,
     RunningProfile,
     ThresholdPaceSuggestion,
+    LthrSuggestion,
     CriticalPowerRead,
     CurvePoint,
     FtpSuggestion,
@@ -420,26 +421,24 @@ class _FtpTestResult:
     indoor: bool
 
 
-async def _test_recording(db: AsyncSession, visible: list, plan: PlannedSession) -> Activity | None:
-    """The powered ride a done plan was ridden as: its own recording, else the
-    first powered ride linked to its session."""
-    rides = [*visible, Activity.has_power.is_(True), Activity.activity_type.in_(CYCLING_TYPE_VALUES)]
+async def _test_recording(db: AsyncSession, conditions: list, plan: PlannedSession) -> Activity | None:
+    """The recording a done plan was done as, among those matching `conditions`:
+    its own recording, else the first one linked to its session."""
     if plan.activity_id is not None:
-        return await db.scalar(select(Activity).where(*rides, Activity.id == plan.activity_id))
+        return await db.scalar(select(Activity).where(*conditions, Activity.id == plan.activity_id))
     if plan.training_event_id is None:
         return None
     return await db.scalar(
         select(Activity)
-        .where(*rides, Activity.training_event_id == plan.training_event_id)
+        .where(*conditions, Activity.training_event_id == plan.training_event_id)
         .order_by(Activity.start_time)
         .limit(1)
     )
 
 
-async def _ftp_tests(db: AsyncSession, athlete: Athlete, viewer: User, since: date) -> list[_FtpTestResult]:
-    """The FTP each done planned test since `since` gives (its workout has a
-    step marked `test`), from the ride it was linked to (`visible_conditions`,
-    so a coach never gets a Strava-derived FTP)."""
+async def _done_tests(db: AsyncSession, athlete: Athlete, since: date, protocols: Collection[str]):
+    """(plan, protocol) for each done plan since `since` whose workout has a
+    step marked with one of `protocols`."""
     plans = await db.scalars(
         select(PlannedSession)
         .where(
@@ -449,13 +448,24 @@ async def _ftp_tests(db: AsyncSession, athlete: Athlete, viewer: User, since: da
         )
         .order_by(PlannedSession.planned_date)
     )
-    visible = visible_conditions(athlete, viewer)
-    results: list[_FtpTestResult] = []
     for plan in plans:
         protocol = ftp_test_in(plan.workout)
-        if protocol is None:
-            continue
-        ride = await _test_recording(db, visible, plan)
+        if protocol in protocols:
+            yield plan, protocol
+
+
+async def _ftp_tests(db: AsyncSession, athlete: Athlete, viewer: User, since: date) -> list[_FtpTestResult]:
+    """The FTP each done planned test since `since` gives (its workout has a
+    step marked `test`), from the ride it was linked to (`visible_conditions`,
+    so a coach never gets a Strava-derived FTP)."""
+    rides = [
+        *visible_conditions(athlete, viewer),
+        Activity.has_power.is_(True),
+        Activity.activity_type.in_(CYCLING_TYPE_VALUES),
+    ]
+    results: list[_FtpTestResult] = []
+    async for plan, protocol in _done_tests(db, athlete, since, critical_power.TEST_PROTOCOLS):
+        ride = await _test_recording(db, rides, plan)
         if ride is None:
             continue
         points = await db.scalars(select(ActivityPowerCurve).where(ActivityPowerCurve.activity_id == ride.id))
@@ -577,24 +587,123 @@ async def best_pace_curve(
     return sorted(best.values(), key=lambda point: point.distance_m)
 
 
+@dataclass(frozen=True)
+class _ThresholdTestResult:
+    estimate: running.ThresholdEstimate
+    plan_id: uuid.UUID
+    activity_id: uuid.UUID
+    day: date
+    # The 30-minute test's average heart rate over its best 20 minutes (LTHR).
+    lthr: float | None = None
+
+
+async def _best_test_window(db: AsyncSession, run: Activity) -> running.TestWindow | None:
+    """The run's best `running.TEST_WINDOW_S` of grade-adjusted speed (plain
+    speed on a treadmill) and its heart rate, from its stored stream."""
+    stream = await db.get(ActivityStream, run.id)
+    if stream is None or stream.speed_mps is None:
+        return None
+    time_s = streams.unpack("time_s", stream.time_s)
+    speed = streams.unpack("speed_mps", stream.speed_mps)
+    flat = run.activity_type == ActivityType.TREADMILL.value
+    distance = streams.unpack("distance_m", stream.distance_m) if stream.distance_m is not None else None
+    altitude = streams.unpack("altitude_m", stream.altitude_m) if stream.altitude_m is not None and not flat else None
+    gap = running.gap_speeds(speed, distance, altitude)
+    heart_rate = streams.unpack("heart_rate", stream.heart_rate) if stream.heart_rate is not None else None
+    return await asyncio.to_thread(running.best_test_window, time_s, gap, heart_rate)
+
+
+async def _threshold_tests(
+    db: AsyncSession, athlete: Athlete, viewer: User, since: date
+) -> list[_ThresholdTestResult]:
+    """The threshold speed each done planned running test since `since` gives,
+    from the run it was linked to (`visible_conditions`: no Strava for a coach)."""
+    runs = [*visible_conditions(athlete, viewer), Activity.activity_type.in_(RUNNING_TYPE_VALUES)]
+    results: list[_ThresholdTestResult] = []
+    async for plan, protocol in _done_tests(db, athlete, since, running.TEST_PROTOCOLS):
+        run = await _test_recording(db, runs, plan)
+        if run is None:
+            continue
+        window: running.TestWindow | None = None
+        if protocol in running.TEST_DISTANCES:
+            rows = await db.scalars(select(ActivityBestEffort).where(ActivityBestEffort.activity_id == run.id))
+            efforts = {row.distance_key: row.time_s for row in rows}
+        else:
+            efforts, window = {}, await _best_test_window(db, run)
+        estimate = running.threshold_from_test(
+            protocol, efforts=efforts, best_window_mps=window.speed_mps if window else None
+        )
+        if estimate is not None:
+            lthr = window.avg_heart_rate if window else None
+            results.append(_ThresholdTestResult(estimate, plan.id, run.id, plan.planned_date, lthr))
+    return results
+
+
+def _threshold_suggestion(
+    efforts: dict[str, float],
+    fit: running.CriticalSpeedFit | None,
+    current_pace: float | None,
+    tests: Sequence[_ThresholdTestResult],
+) -> ThresholdPaceSuggestion | None:
+    """The fastest of the best efforts' threshold (95 % of CS, else Riegel's
+    hour) and the planned tests' results, unless within a couple of percent of
+    the current threshold pace."""
+    # Tests first: on a tie (a 3 km test is also the effort Riegel reads) the
+    # test, which names its source, wins.
+    candidates: list[tuple[float, str, _ThresholdTestResult | None]] = [
+        (test.estimate.speed_mps, test.estimate.basis, test) for test in tests
+    ]
+    from_efforts = running.suggest_threshold_speed(efforts, fit)
+    if from_efforts is not None:
+        candidates.append((from_efforts[0], from_efforts[1], None))
+    if not candidates:
+        return None
+    speed, basis, test = max(candidates, key=lambda candidate: candidate[0])
+    if not running.worth_suggesting(speed, running.pace_to_speed(current_pace) if current_pace else None):
+        return None
+    if test is None:
+        return ThresholdPaceSuggestion(threshold_pace_s_per_km=running.speed_to_pace(speed), basis=basis)
+    return ThresholdPaceSuggestion(
+        threshold_pace_s_per_km=running.speed_to_pace(speed),
+        basis=basis,
+        source_plan_id=test.plan_id,
+        source_activity_id=test.activity_id,
+        source_date=test.day,
+        source_distance_key=test.estimate.source_distance_key,
+        source_time_s=test.estimate.source_time_s,
+        source_pace_s_per_km=running.speed_to_pace(test.estimate.source_speed_mps),
+    )
+
+
+def _lthr_suggestion(tests: Sequence[_ThresholdTestResult], current: float | None) -> LthrSuggestion | None:
+    """The newest 30-minute test's heart rate over its best 20 minutes (tests
+    are in date order), unless within a couple of percent of `current`. The
+    newest, not the highest: a higher LTHR isn't a better one."""
+    test = next((test for test in reversed(tests) if test.lthr is not None), None)
+    if test is None or not running.worth_suggesting(test.lthr, current):
+        return None
+    return LthrSuggestion(
+        lthr=round(test.lthr), source_plan_id=test.plan_id, source_activity_id=test.activity_id, source_date=test.day
+    )
+
+
 async def running_profile(db: AsyncSession, athlete: Athlete, viewer: User, *, days: int) -> RunningProfile:
     """Critical speed, a threshold-pace suggestion and race predictions from the
-    best runs of the last `days` days."""
+    best runs of the last `days` days, and the planned threshold tests done in
+    them."""
     now = datetime.now(timezone.utc)
-    curve = await best_pace_curve(db, athlete, viewer, start=now - timedelta(days=days), end=None)
+    start = now - timedelta(days=days)
+    curve = await best_pace_curve(db, athlete, viewer, start=start, end=None)
     efforts = {point.distance_key: point.time_s for point in curve}
     fit = running.fit_critical_speed(efforts)
 
-    today = local_day(now, await athlete_timezone(db, athlete))
-    current = (await metrics_at(db, athlete.id, today))["threshold_pace_s_per_km"]
+    zone = await athlete_timezone(db, athlete)
+    today = local_day(now, zone)
+    values = await metrics_at(db, athlete.id, today)
+    current = values["threshold_pace_s_per_km"]
     current_pace = float(current.value) if current is not None else None
-
-    suggestion = None
-    suggested = running.suggest_threshold_speed(efforts, fit)
-    if suggested is not None and running.worth_suggesting(
-        suggested[0], running.pace_to_speed(current_pace) if current_pace else None
-    ):
-        suggestion = ThresholdPaceSuggestion(threshold_pace_s_per_km=running.speed_to_pace(suggested[0]), basis=suggested[1])
+    current_lthr = int(values["lthr"].value) if values["lthr"] is not None else None
+    tests = await _threshold_tests(db, athlete, viewer, local_day(start, zone))
     return RunningProfile(
         days=days,
         best_efforts=curve,
@@ -602,7 +711,9 @@ async def running_profile(db: AsyncSession, athlete: Athlete, viewer: User, *, d
         if fit
         else None,
         threshold_pace_current_s_per_km=current_pace,
-        threshold_pace_suggestion=suggestion,
+        threshold_pace_suggestion=_threshold_suggestion(efforts, fit, current_pace, tests),
+        lthr_current=current_lthr,
+        lthr_suggestion=_lthr_suggestion(tests, current_lthr),
         predictions=[
             RacePredictionRead(
                 distance_key=p.key, distance_m=running.RUNNING_DISTANCES[p.key], time_s=p.time_s, source_key=p.source_key

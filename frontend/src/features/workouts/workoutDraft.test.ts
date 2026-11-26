@@ -142,6 +142,13 @@ describe("validation", () => {
     expect(errorsOf({ ...withStep({ ftpTest: "ramp" }), sport: "running" })).toEqual(["sport"]);
   });
 
+  it("a threshold test effort is a run's", () => {
+    const run = (patch: Partial<DraftStep>): WorkoutDraft => ({ ...withStep(patch), sport: "running" });
+    expect(errorsOf(run({ duration: "30:00", ftpTest: "run_30min" }))).toEqual([]);
+    expect(draftPayload(run({ duration: "30:00", ftpTest: "run_30min" }))?.steps[0]).toMatchObject({ test: "run_30min" });
+    expect(errorsOf(withStep({ ftpTest: "run_5k" }))).toEqual(["sport"]);
+  });
+
   it("a run has pace and heart-rate targets, a ride no pace", () => {
     const run = (patch: Partial<DraftStep>): WorkoutDraft => ({ ...withStep(patch), sport: "running" });
     expect(errorsOf(run({ paceUnit: "threshold_pct", paceLow: "95", paceHigh: "102" }))).toEqual([]);

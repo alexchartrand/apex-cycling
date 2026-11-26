@@ -321,6 +321,90 @@ def suggest_threshold_speed(efforts: Mapping[str, float], fit: CriticalSpeedFit 
     return meters / THRESHOLD_DURATION_S, "riegel"
 
 
+# Threshold-pace tests: protocol → basis. "run_30min" (Friel): a 30-minute
+# solo time trial, threshold = the average grade-adjusted speed of its best
+# `TEST_WINDOW_S` (the last 20 minutes, the first ten being the settling in).
+# "run_5k" / "run_3k": an all-out time trial over the distance, threshold = the
+# one-hour speed Riegel gives from it. A test is the hardest part of its run,
+# so the run's own best is the test effort.
+TEST_PROTOCOLS: dict[str, str] = {"run_30min": "test_30min", "run_5k": "test_5k", "run_3k": "test_3k"}
+TEST_DISTANCES: dict[str, str] = {"run_5k": "5k", "run_3k": "3k"}
+TEST_WINDOW_S = 1200
+
+
+@dataclass(frozen=True)
+class ThresholdEstimate:
+    speed_mps: float
+    basis: str
+    # A distance test: the best effort it reads; the 30-minute test: None and
+    # `source_time_s` = `TEST_WINDOW_S`.
+    source_distance_key: str | None
+    source_time_s: float
+    source_speed_mps: float
+
+
+# The 30-minute test's heart rate counts only when the strap read most of the window.
+MIN_HR_COVERAGE = 0.5
+
+
+@dataclass(frozen=True)
+class TestWindow:
+    speed_mps: float
+    # The average heart rate over the same seconds (dropouts left out): the
+    # 30-minute test's LTHR (Friel). None without enough readings.
+    avg_heart_rate: float | None
+
+
+def best_test_window(
+    time_s: Sequence[float],
+    speed: Sequence[float | None],
+    heart_rate: Sequence[float | None] | None = None,
+    window_s: int = TEST_WINDOW_S,
+) -> TestWindow | None:
+    """The `window_s` seconds of best average 1 Hz speed (a pause counts as
+    standing still, so the window can't straddle a stop) and the heart rate
+    over them."""
+    series = metrics.resample_1hz(time_s, speed, pauses="zero")
+    if window_s > len(series):
+        return None
+    total = sum(series[:window_s])
+    best, best_start = total, 0
+    for start in range(1, len(series) - window_s + 1):
+        total += series[start + window_s - 1] - series[start - 1]
+        if total > best:
+            best, best_start = total, start
+    if best <= 0:
+        return None
+    avg_hr = None
+    if heart_rate is not None:
+        beats = [b for b in metrics.resample_1hz(time_s, heart_rate, pauses="zero")[best_start : best_start + window_s] if b > 0]
+        if len(beats) >= MIN_HR_COVERAGE * window_s:
+            avg_hr = sum(beats) / len(beats)
+    return TestWindow(best / window_s, avg_hr)
+
+
+def threshold_from_test(
+    protocol: str, *, efforts: Mapping[str, float], best_window_mps: float | None
+) -> ThresholdEstimate | None:
+    """The threshold speed a test run gives by its protocol: `efforts` are the
+    run's best efforts, `best_window_mps` its best `TEST_WINDOW_S` of
+    grade-adjusted speed. None for an unknown protocol or a run that didn't
+    cover the test."""
+    basis = TEST_PROTOCOLS.get(protocol)
+    if basis is None:
+        return None
+    if protocol == "run_30min":
+        if best_window_mps is None:
+            return None
+        return ThresholdEstimate(best_window_mps, basis, None, TEST_WINDOW_S, best_window_mps)
+    key = TEST_DISTANCES[protocol]
+    seconds = efforts.get(key)
+    if not seconds or seconds <= 0:
+        return None
+    meters = riegel_distance(RUNNING_DISTANCES[key], seconds, THRESHOLD_DURATION_S)
+    return ThresholdEstimate(meters / THRESHOLD_DURATION_S, basis, key, seconds, RUNNING_DISTANCES[key] / seconds)
+
+
 def worth_suggesting(suggested_mps: float, current_mps: float | None) -> bool:
     if current_mps is None or current_mps <= 0:
         return True

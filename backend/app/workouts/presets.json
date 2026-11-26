@@ -2719,5 +2719,192 @@
         "rpe": 2
       }
     ]
+  },
+  {
+    "key": "run-test-30min",
+    "sport": "running",
+    "name": {
+      "en": "Threshold test – 30 min",
+      "fr": "Test de seuil – 30 min"
+    },
+    "description": {
+      "en": "A 30-minute solo time trial on flat ground, as hard as you can hold evenly. Your threshold pace is the average of the last 20 minutes; link the run to this plan once it's done.",
+      "fr": "Un contre-la-montre de 30 minutes en solo sur terrain plat, le plus vite possible à allure régulière. Votre allure seuil est la moyenne des 20 dernières minutes ; liez la sortie à cette séance une fois faite."
+    },
+    "tags": {
+      "en": [
+        "running",
+        "test",
+        "threshold"
+      ],
+      "fr": [
+        "course",
+        "test",
+        "seuil"
+      ]
+    },
+    "steps": [
+      {
+        "kind": "warmup",
+        "duration_s": 900,
+        "label": {
+          "en": "Warm-up, a few strides at the end",
+          "fr": "Échauffement, quelques accélérations à la fin"
+        },
+        "pace": {
+          "unit": "threshold_pct",
+          "low": 72,
+          "high": 80
+        }
+      },
+      {
+        "kind": "work",
+        "duration_s": 1800,
+        "label": {
+          "en": "30-minute time trial",
+          "fr": "Contre-la-montre de 30 minutes"
+        },
+        "notes": {
+          "en": "Even effort; don't start too fast.",
+          "fr": "Effort régulier ; ne partez pas trop vite."
+        },
+        "test": "run_30min"
+      },
+      {
+        "kind": "cooldown",
+        "duration_s": 600,
+        "label": {
+          "en": "Cool-down",
+          "fr": "Retour au calme"
+        },
+        "pace": {
+          "unit": "threshold_pct",
+          "low": 70,
+          "high": 78
+        }
+      }
+    ]
+  },
+  {
+    "key": "run-test-5k",
+    "sport": "running",
+    "name": {
+      "en": "Threshold test – 5 km",
+      "fr": "Test de seuil – 5 km"
+    },
+    "description": {
+      "en": "An all-out 5 km (a track, a flat loop or a parkrun). Your threshold pace is the one-hour pace Riegel's formula gives from your time.",
+      "fr": "Un 5 km à fond (piste, boucle plate ou parkrun). Votre allure seuil est l'allure d'une heure que la formule de Riegel tire de votre temps."
+    },
+    "tags": {
+      "en": [
+        "running",
+        "test",
+        "threshold"
+      ],
+      "fr": [
+        "course",
+        "test",
+        "seuil"
+      ]
+    },
+    "steps": [
+      {
+        "kind": "warmup",
+        "duration_s": 900,
+        "label": {
+          "en": "Warm-up, a few strides at the end",
+          "fr": "Échauffement, quelques accélérations à la fin"
+        },
+        "pace": {
+          "unit": "threshold_pct",
+          "low": 72,
+          "high": 80
+        }
+      },
+      {
+        "kind": "work",
+        "distance_m": 5000,
+        "label": {
+          "en": "5 km time trial",
+          "fr": "Contre-la-montre de 5 km"
+        },
+        "test": "run_5k"
+      },
+      {
+        "kind": "cooldown",
+        "duration_s": 600,
+        "label": {
+          "en": "Cool-down",
+          "fr": "Retour au calme"
+        },
+        "pace": {
+          "unit": "threshold_pct",
+          "low": 70,
+          "high": 78
+        }
+      }
+    ]
+  },
+  {
+    "key": "run-test-3k",
+    "sport": "running",
+    "name": {
+      "en": "Threshold test – 3 km",
+      "fr": "Test de seuil – 3 km"
+    },
+    "description": {
+      "en": "An all-out 3 km, shorter and easier to fit in than a 5 km. Your threshold pace is the one-hour pace Riegel's formula gives from your time.",
+      "fr": "Un 3 km à fond, plus court et plus facile à placer qu'un 5 km. Votre allure seuil est l'allure d'une heure que la formule de Riegel tire de votre temps."
+    },
+    "tags": {
+      "en": [
+        "running",
+        "test",
+        "threshold"
+      ],
+      "fr": [
+        "course",
+        "test",
+        "seuil"
+      ]
+    },
+    "steps": [
+      {
+        "kind": "warmup",
+        "duration_s": 900,
+        "label": {
+          "en": "Warm-up, a few strides at the end",
+          "fr": "Échauffement, quelques accélérations à la fin"
+        },
+        "pace": {
+          "unit": "threshold_pct",
+          "low": 72,
+          "high": 80
+        }
+      },
+      {
+        "kind": "work",
+        "distance_m": 3000,
+        "label": {
+          "en": "3 km time trial",
+          "fr": "Contre-la-montre de 3 km"
+        },
+        "test": "run_3k"
+      },
+      {
+        "kind": "cooldown",
+        "duration_s": 600,
+        "label": {
+          "en": "Cool-down",
+          "fr": "Retour au calme"
+        },
+        "pace": {
+          "unit": "threshold_pct",
+          "low": 70,
+          "high": 78
+        }
+      }
+    ]
   }
 ]

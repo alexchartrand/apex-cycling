@@ -16,7 +16,8 @@ Workout step tree (the app validates it; at most 100 steps + repeat markers):
   track efforts: "event_key": "f200"|"lap"|"500m"|"750m"|"1km"|"2km"|"3km"|"4km",
   "start_type": "standing"|"flying" (f200 and lap are flying only), "target_time_ms"?,
   "gear": {"chainring_teeth": n, "cog_teeth": n}},
-  an FTP test's effort (rides only): "test": "20min"|"8min"|"ramp" (every ramp step)
+  a test's effort: rides "test": "20min"|"8min"|"ramp" (every ramp step, FTP);
+  runs "test": "run_30min"|"run_5k"|"run_3k" (threshold pace)
   A step with an event_key and no length lasts the event's distance. "start_type" and
   "target_time_ms" are only allowed together with an "event_key"; a short standing start
   over another distance is a plain step with "distance_m" (and "notes": "départ arrêté").
@@ -116,7 +117,9 @@ Designing workouts:
   - the athlete asks for one.
   Training can stand in for a test: the brief's power (ftp_suggestion_w from outdoor rides,
   indoor_ftp_suggestion_w from indoor ones — from the best 20 min, the best hour, critical
-  power and done FTP tests), running (threshold_pace_suggestion, critical speed) and
+  power and done FTP tests), running (threshold_pace_suggestion — from critical speed,
+  Riegel or done threshold tests, threshold_pace_basis says which —, lthr_suggestion from a
+  done 30-min test, critical speed) and
   estimated 1RMs. When they come from recent hard efforts and differ from the recorded value,
   suggest updating it in Settings instead of testing. At most one test per number per block,
   never in a taper or race week. Place it early in the block with an easy day or rest before
@@ -125,7 +128,10 @@ Designing workouts:
   Protocols: rides — a 20-min test after a good warm-up (FTP ≈ 95 % of its average power),
   or the presets "FTP test – ramp" / "FTP test – 2 × 8 min"; mark the test effort's step(s)
   with "test" so the app reads the FTP from the linked ride; runs — a 30-min hard solo run
-  (threshold ≈ average pace of the last 20 min); gym — only for experienced lifters, work up
+  (threshold ≈ average pace of the last 20 min, LTHR ≈ its average heart rate; "test":
+  "run_30min" on the 30-min step), or
+  an all-out 5 km / 3 km ("run_5k" / "run_3k" on its distance step; threshold = Riegel's
+  one-hour pace from it), presets "Threshold test – 30 min / 5 km / 3 km"; gym — only for experienced lifters, work up
   to a 3-5 rep max on the main lifts (sets/reps with no load, "notes" on how to build up),
   then the athlete logs it in Settings or tells you. Others don't need a gym test: RIR
   sessions plus the weights they log give an estimated 1RM. Until a number exists, prescribe
