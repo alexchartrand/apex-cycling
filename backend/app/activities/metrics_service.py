@@ -410,14 +410,24 @@ async def best_power_curve(
 
 
 def _ftp_suggestion(curve: list[PowerCurvePoint], current_w: float | None) -> FtpSuggestion | None:
-    """95 % of the curve's best 20 min, unless within a couple of percent of `current_w`."""
-    suggested = critical_power.suggest_ftp([(point.duration_s, point.power_w) for point in curve])
-    if suggested is None or not critical_power.worth_suggesting(suggested[0], current_w):
+    """The curve's FTP estimate (best 20 min, else CP), unless within a couple of
+    percent of `current_w`."""
+    estimate = critical_power.estimate_ftp([(point.duration_s, point.power_w) for point in curve])
+    if estimate is None or not critical_power.worth_suggesting(estimate.ftp_w, current_w):
         return None
-    source = next(point for point in curve if point.duration_s == suggested[1])
+    if estimate.fit is not None:
+        return FtpSuggestion(
+            ftp_w=estimate.ftp_w,
+            basis="critical_power",
+            cp_w=estimate.fit.cp_w,
+            cp_r_squared=estimate.fit.r_squared,
+            cp_points=estimate.fit.points,
+        )
+    source = next(point for point in curve if point.duration_s == estimate.source_duration_s)
     return FtpSuggestion(
-        ftp_w=suggested[0],
-        source_duration_s=suggested[1],
+        ftp_w=estimate.ftp_w,
+        basis="best_20min",
+        source_duration_s=source.duration_s,
         source_activity_id=source.activity_id,
         source_power_w=source.power_w,
     )

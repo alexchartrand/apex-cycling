@@ -308,6 +308,7 @@ export default {
     suggestNone: "Vos données suggèrent une FTP d'environ {{watts}} W. Vous n'en avez pas encore définie.",
     suggest: "Vos données suggèrent une FTP d'environ {{watts}} W (vous avez {{current}} W).",
     basis: "95 % de votre meilleur {{duration}}, {{power}} W.",
+    basisCp: "Aucun effort de 20 minutes récemment : c'est 96 % de votre puissance critique, {{power}} W.",
     update: "Fixer la FTP à {{watts}} W",
     notNow: "Pas maintenant",
     updated: "FTP fixée à {{watts}} W",

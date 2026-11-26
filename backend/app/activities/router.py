@@ -362,7 +362,7 @@ async def get_running_profile(
 
 @analysis_router.get("/power-profile", response_model=PowerProfile)
 async def get_power_profile(
-    days: int = Query(default=90, ge=14, le=365),
+    days: int = Query(default=150, ge=14, le=365),
     athlete: Athlete = Depends(require_athlete_access),
     current_user: User = Depends(get_current_user),
     db: AsyncSession = Depends(get_db),

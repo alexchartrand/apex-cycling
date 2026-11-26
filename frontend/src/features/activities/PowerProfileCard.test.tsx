@@ -87,6 +87,25 @@ describe("PowerProfileCard", () => {
     });
   });
 
+  it("explains a suggestion that comes from critical power", async () => {
+    current = {
+      ...profile,
+      ftp_suggestion: {
+        ftp_w: 288,
+        basis: "critical_power",
+        source_duration_s: null,
+        source_activity_id: null,
+        source_power_w: null,
+        cp_w: 300,
+        cp_r_squared: 0.995,
+        cp_points: 5,
+      },
+    };
+    renderCard();
+    expect(await screen.findByText(/96 % (of your critical power|de votre puissance critique), 300 W/)).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: /288/ })).toBeInTheDocument();
+  });
+
   it("says there is not enough data when no line can be fitted", async () => {
     current = { ...profile, critical_power: null, ftp_suggestion: null };
     renderCard();

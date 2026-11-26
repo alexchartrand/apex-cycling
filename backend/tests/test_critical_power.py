@@ -2,7 +2,7 @@ from datetime import datetime, timedelta, timezone
 
 import pytest
 
-from app.analysis.critical_power import fit_critical_power, predicted_power, suggest_ftp, worth_suggesting
+from app.analysis.critical_power import estimate_ftp, fit_critical_power, predicted_power, worth_suggesting
 from app.core.config import get_settings
 from tests.fit_builder import build_fit
 from tests.test_account import _signup
@@ -45,9 +45,31 @@ def test_fit_rejects_an_unphysical_line():
     assert fit_critical_power([(300, 100.0), (600, 300.0), (1200, 500.0)]) is None
 
 
-def test_ftp_suggestion_is_95_percent_of_the_best_20_minutes():
-    assert suggest_ftp([(300, 350.0), (1200, 300.0), (3600, 270.0)]) == (pytest.approx(285.0), 1200)
-    assert suggest_ftp([(300, 350.0), (3600, 270.0)]) is None
+def test_ftp_estimate_is_95_percent_of_the_best_20_minutes():
+    estimate = estimate_ftp([(300, 350.0), (1200, 300.0), (3600, 270.0)])
+    assert estimate is not None and estimate.basis == "best_20min"
+    assert estimate.ftp_w == pytest.approx(285.0)
+    assert (estimate.source_duration_s, estimate.source_power_w) == (1200, 300.0)
+    # The 20-minute rule wins over CP whenever there is a 20-minute effort.
+    assert estimate_ftp(_curve(300, 20_000)).basis == "best_20min"
+
+
+def test_without_20_minutes_the_ftp_estimate_is_96_percent_of_cp():
+    estimate = estimate_ftp(_curve(300, 20_000, (180, 300, 480, 720, 900)))
+    assert estimate is not None and estimate.basis == "critical_power"
+    assert estimate.ftp_w == pytest.approx(288.0)
+    assert estimate.fit is not None and estimate.fit.cp_w == pytest.approx(300)
+    assert estimate.source_duration_s is None
+
+
+def test_no_ftp_estimate_without_20_minutes_or_a_tight_cp_fit():
+    assert estimate_ftp([(300, 350.0), (3600, 270.0)]) is None  # no fit: nothing between 6 and 20 min long
+    assert estimate_ftp(_curve(300, 20_000, (180, 300, 480))) is None  # nothing 12 min or longer
+    # A scattered curve still fits a physical line, but too loosely to trust.
+    loose = [(180, 420.0), (300, 300.0), (480, 380.0), (720, 290.0), (900, 330.0)]
+    fit = fit_critical_power(loose)
+    assert fit is not None and fit.r_squared < 0.98
+    assert estimate_ftp(loose) is None
 
 
 def test_a_suggestion_close_to_the_current_ftp_is_not_worth_a_prompt():
@@ -77,6 +99,7 @@ async def test_power_profile_suggests_an_ftp_until_the_athlete_has_one(client):
     profile = (await client.get(f"/athletes/{athlete_id}/power-profile")).json()
     assert profile["ftp_current_w"] is None
     assert profile["ftp_suggestion"]["ftp_w"] == pytest.approx(285)
+    assert profile["ftp_suggestion"]["basis"] == "best_20min"
     assert profile["ftp_suggestion"]["source_duration_s"] == 1200
     # Flat 300 W has no short-vs-long contrast beyond the line itself: CP is the 300 W, W' ~ 0.
     assert profile["critical_power"]["cp_w"] == pytest.approx(300, abs=1)
@@ -89,6 +112,24 @@ async def test_power_profile_suggests_an_ftp_until_the_athlete_has_one(client):
     # A window that predates the ride sees no power at all.
     assert (await client.get(f"/athletes/{athlete_id}/power-profile?days=14")).status_code == 200
     assert (await client.get(f"/athletes/{athlete_id}/power-profile?days=3")).status_code == 422
+
+
+async def test_without_a_20_minute_effort_the_ftp_comes_from_cp(client):
+    await _signup(client, "rider@example.com")
+    athlete_id = (await client.get("/athletes/me")).json()["id"]
+    start = datetime.now(timezone.utc) - timedelta(days=10)
+    # 15 minutes at 300 W: efforts from 3 to 15 min, none of 20.
+    fit = build_fit(start, [{"t": t, "power": 300, "speed": 10.0, "distance": 10.0 * t} for t in range(901)])
+    uploaded = await client.post(
+        f"/athletes/{athlete_id}/activities/upload", files=[("files", ("a.fit", fit, "application/octet-stream"))]
+    )
+    assert uploaded.json()[0]["status"] == "created"
+
+    suggestion = (await client.get(f"/athletes/{athlete_id}/power-profile")).json()["ftp_suggestion"]
+    assert suggestion["basis"] == "critical_power"
+    assert suggestion["ftp_w"] == pytest.approx(288, abs=1)
+    assert suggestion["cp_w"] == pytest.approx(300, abs=1)
+    assert suggestion["cp_points"] >= 3 and suggestion["source_activity_id"] is None
 
 
 async def test_the_indoor_ftp_is_suggested_from_indoor_rides(client):

@@ -162,9 +162,14 @@ export interface CriticalPower {
 
 export interface FtpSuggestion {
   ftp_w: number;
-  source_duration_s: number;
-  source_activity_id: string;
-  source_power_w: number;
+  /** best_20min: 95 % of `source_power_w` over `source_duration_s`; critical_power: 96 % of `cp_w` (no 20-minute effort). */
+  basis?: "best_20min" | "critical_power";
+  source_duration_s: number | null;
+  source_activity_id: string | null;
+  source_power_w: number | null;
+  cp_w?: number | null;
+  cp_r_squared?: number | null;
+  cp_points?: number | null;
 }
 
 /** What the recent power says about threshold; each part is null when the data can't support it. */

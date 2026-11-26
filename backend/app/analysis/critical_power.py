@@ -1,4 +1,4 @@
-"""Critical power and W′ from a mean-maximal power curve, and an FTP suggestion
+"""Critical power and W′ from a mean-maximal power curve, and an FTP estimate
 — pure functions over (duration, power) pairs.
 
 The two-parameter model: work to exhaustion is linear in time, `W = CP·t + W′`,
@@ -23,6 +23,11 @@ MIN_FIT_POINTS = 3
 # FTP ≈ 95 % of the best 20-minute power (the usual field-test rule).
 FTP_FROM_20_MIN = 0.95
 FTP_SOURCE_S = 1200
+# Without a 20-minute effort: FTP ≈ 96 % of CP. A CP fitted on 3–20 min efforts
+# sits a few percent above the power held for an hour, so it is scaled down;
+# only a tight fit is used, the bar the power-profile card trusts a fit at.
+FTP_FROM_CP = 0.96
+CP_MIN_R_SQUARED = 0.98
 # A suggestion within this share of the current FTP isn't worth a prompt.
 SUGGESTION_MARGIN = 0.02
 
@@ -68,12 +73,31 @@ def predicted_power(fit: CriticalPowerFit, duration_s: float) -> float:
     return fit.cp_w + fit.w_prime_j / duration_s
 
 
-def suggest_ftp(curve: Sequence[tuple[int, float]]) -> tuple[float, int] | None:
-    """(suggested FTP, the duration it came from) — 95 % of the best 20-minute
-    power. None without a 20-minute effort in the data."""
+@dataclass(frozen=True)
+class FtpEstimate:
+    ftp_w: float
+    # "best_20min": FTP_FROM_20_MIN × `source_power_w` over `source_duration_s`;
+    # "critical_power": FTP_FROM_CP × `fit.cp_w`.
+    basis: str
+    source_duration_s: int | None = None
+    source_power_w: float | None = None
+    fit: CriticalPowerFit | None = None
+
+
+def estimate_ftp(curve: Sequence[tuple[int, float]]) -> FtpEstimate | None:
+    """95 % of the best 20-minute power, else 96 % of CP when the curve gives a
+    tight CP fit (which needs an effort of 12 min or more); None otherwise."""
     for duration_s, power_w in curve:
         if duration_s == FTP_SOURCE_S and power_w > 0:
-            return power_w * FTP_FROM_20_MIN, duration_s
+            return FtpEstimate(
+                ftp_w=power_w * FTP_FROM_20_MIN,
+                basis="best_20min",
+                source_duration_s=duration_s,
+                source_power_w=power_w,
+            )
+    fit = fit_critical_power(curve)
+    if fit is not None and fit.r_squared >= CP_MIN_R_SQUARED:
+        return FtpEstimate(ftp_w=fit.cp_w * FTP_FROM_CP, basis="critical_power", fit=fit)
     return None
 
 

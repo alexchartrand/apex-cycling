@@ -1,7 +1,7 @@
 import type { FtpSuggestion, PowerProfile } from "./types";
 
 /** Days of power the profile looks at. */
-export const PROFILE_DAYS = 90;
+export const PROFILE_DAYS = 150;
 
 /** Which FTP a suggestion is for: the regular one or the one on a trainer. */
 export type FtpKind = "ftp" | "indoor";

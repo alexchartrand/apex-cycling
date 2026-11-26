@@ -401,7 +401,7 @@ async def run_tool(ctx: ToolContext, name: str, arguments: str) -> str:
             weeks = _int(args, "weeks", 1, 26, 8)
             result = await context.load_summary(db, athlete, await context.today_of(db, athlete), weeks=weeks)
         elif name == "get_power_profile":
-            result = await context.power_summary(db, athlete, days=_int(args, "days", 14, 365, 90))
+            result = await context.power_summary(db, athlete, days=_int(args, "days", 14, 365, 150))
         elif name == "get_running_profile":
             result = await context.running_summary(db, athlete, days=_int(args, "days", 14, 365, 120)) or {
                 "note": "no runs in that window"

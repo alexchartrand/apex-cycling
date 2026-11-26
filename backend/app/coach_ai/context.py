@@ -236,7 +236,7 @@ async def load_summary(db: AsyncSession, athlete: Athlete, today: date, *, weeks
     }
 
 
-async def power_summary(db: AsyncSession, athlete: Athlete, *, days: int = 90) -> dict:
+async def power_summary(db: AsyncSession, athlete: Athlete, *, days: int = 150) -> dict:
     viewer = ai_viewer()
     profile = await power_profile(db, athlete, viewer, days=days)
     curve = await best_power_curve(
