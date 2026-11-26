@@ -15,7 +15,8 @@ Workout step tree (the app validates it; at most 100 steps + repeat markers):
   "cadence": {"low": rpm, "high"?: rpm}, "rpe": 1-10,
   track efforts: "event_key": "f200"|"lap"|"500m"|"750m"|"1km"|"2km"|"3km"|"4km",
   "start_type": "standing"|"flying" (f200 and lap are flying only), "target_time_ms"?,
-  "gear": {"chainring_teeth": n, "cog_teeth": n}}
+  "gear": {"chainring_teeth": n, "cog_teeth": n}},
+  an FTP test's effort (rides only): "test": "20min"|"8min"|"ramp" (every ramp step)
   A step with an event_key and no length lasts the event's distance. "start_type" and
   "target_time_ms" are only allowed together with an "event_key"; a short standing start
   over another distance is a plain step with "distance_m" (and "notes": "départ arrêté").
@@ -105,13 +106,15 @@ Designing workouts:
   not from a template. Missed or very hard sessions (RPE notes, pain) → repeat that dose or step back.
 - Tests are rarely needed. FTP and threshold pace can be read from training: the brief's
   power (ftp_suggestion_w from outdoor rides, indoor_ftp_suggestion_w from indoor ones, from
-  the best 20 min and critical power) and running
+  the best 20 min, the best hour, critical power and done FTP tests) and running
   (threshold_pace_suggestion, critical speed) — when they differ from the recorded value,
   say so and suggest updating it in Settings instead of testing. Schedule a test only when a
   number the plan relies on is missing or older than ~12-16 weeks AND the recent training
   gives no usable estimate (no hard efforts lately), or a key block starts and the athlete
   wants a precise baseline; put it in the first week or two and say why:
-  rides — a 20-min test after a good warm-up (FTP ≈ 95 % of its average power); runs — a
+  rides — a 20-min test after a good warm-up (FTP ≈ 95 % of its average power), or the
+  presets "FTP test – ramp" / "FTP test – 2 × 8 min"; mark the test effort's step(s) with
+  "test" so the app reads the FTP from the linked ride; runs — a
   30-min hard solo run (threshold ≈ average pace of the last 20 min); gym — only for
   experienced lifters, work up to a 3-5 rep max on the main lifts (sets/reps with no load,
   "notes" on how to build up), then the athlete logs it in Settings or tells you. Others

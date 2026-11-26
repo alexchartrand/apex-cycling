@@ -2,7 +2,13 @@ from datetime import datetime, timedelta, timezone
 
 import pytest
 
-from app.analysis.critical_power import estimate_ftp, fit_critical_power, predicted_power, worth_suggesting
+from app.analysis.critical_power import (
+    estimate_ftp,
+    fit_critical_power,
+    ftp_from_test,
+    predicted_power,
+    worth_suggesting,
+)
 from app.core.config import get_settings
 from tests.fit_builder import build_fit
 from tests.test_account import _signup
@@ -182,3 +188,99 @@ async def test_the_indoor_ftp_is_suggested_from_indoor_rides(client):
     await client.post(f"{url}/metrics", json={"effective_date": "2026-01-01", "indoor_ftp_w": 248})
     profile = (await client.get(f"{url}/power-profile")).json()
     assert profile["indoor_ftp_current_w"] == 248 and profile["indoor_ftp_suggestion"] is None
+
+
+# --- planned FTP tests -------------------------------------------------------------------
+
+EIGHT_MIN_TEST = [
+    {"kind": "warmup", "duration_s": 600, "power": {"unit": "ftp_pct", "low": 55}},
+    {
+        "type": "repeat",
+        "count": 2,
+        "steps": [
+            {"duration_s": 480, "rpe": 10, "test": "8min"},
+            {"kind": "recovery", "duration_s": 600, "power": {"unit": "ftp_pct", "low": 50}},
+        ],
+    },
+]
+
+
+def _seconds(*pieces: tuple[int, int]) -> list[int]:
+    return [watts for seconds, watts in pieces for _ in range(seconds)]
+
+
+async def _upload_ride(client, athlete_id: str, days_ago: int, watts: list[int]) -> str:
+    start = datetime.now(timezone.utc) - timedelta(days=days_ago)
+    fit = build_fit(start, [{"t": t, "power": w, "speed": 10.0, "distance": 10.0 * t} for t, w in enumerate(watts)])
+    created = await client.post(
+        f"/athletes/{athlete_id}/activities/upload", files=[("files", ("ride.fit", fit, "application/octet-stream"))]
+    )
+    return created.json()[0]["activity"]["id"]
+
+
+async def _done_test(client, athlete_id: str, days_ago: int, workout: list, ride_id: str) -> str:
+    url = f"/athletes/{athlete_id}/planned-sessions"
+    day = (datetime.now(timezone.utc) - timedelta(days=days_ago)).date().isoformat()
+    plan = await client.post(url, json={"planned_date": day, "title": "FTP test", "targets": [], "workout": workout})
+    assert plan.status_code == 201, plan.text
+    linked = await client.put(f"{url}/{plan.json()['id']}/activity", json={"activity_id": ride_id})
+    assert linked.status_code == 200, linked.text
+    return plan.json()["id"]
+
+
+def _test(protocol, curve):
+    estimate = ftp_from_test(protocol, curve)
+    return estimate.basis, estimate.ftp_w, estimate.source_duration_s
+
+
+def test_a_test_ride_gives_the_ftp_of_its_protocol():
+    curve = [(60, 400.0), (480, 320.0), (1200, 250.0)]
+    assert _test("ramp", curve) == ("ramp_test", 300.0, 60)
+    assert _test("8min", curve) == ("test_8min", pytest.approx(288.0), 480)
+    assert _test("20min", curve) == ("test_20min", pytest.approx(237.5), 1200)
+    assert ftp_from_test("ramp", [(480, 300.0)]) is None  # no best minute
+    assert ftp_from_test("5min", curve) is None
+
+
+async def test_a_done_planned_test_suggests_the_ftp_when_it_is_the_highest(client):
+    await _signup(client, "rider@example.com")
+    athlete_id = (await client.get("/athletes/me")).json()["id"]
+    # Two 8-minute efforts at 320 W: its best 20 min is far lower, the test says 288 W.
+    ride = await _upload_ride(client, athlete_id, 10, _seconds((600, 150), (480, 320), (600, 150), (480, 320)))
+    url = f"/athletes/{athlete_id}/power-profile"
+    curve_only = (await client.get(url)).json()["ftp_suggestion"]
+    assert curve_only["basis"] == "best_20min" and curve_only["ftp_w"] < 250
+
+    plan_id = await _done_test(client, athlete_id, 10, EIGHT_MIN_TEST, ride)
+    suggestion = (await client.get(url)).json()["ftp_suggestion"]
+    assert suggestion["basis"] == "test_8min"
+    assert suggestion["ftp_w"] == pytest.approx(288, abs=1)
+    assert suggestion["source_plan_id"] == plan_id and suggestion["source_activity_id"] == ride
+    assert suggestion["source_duration_s"] == 480 and suggestion["source_power_w"] == pytest.approx(320, abs=1)
+
+    # A later 20 minutes at 320 W (304 W) beats the test: the higher one wins.
+    await _upload_ride(client, athlete_id, 2, _seconds((1260, 320)))
+    assert (await client.get(url)).json()["ftp_suggestion"]["basis"] == "best_20min"
+
+
+async def test_a_ramp_test_on_a_trainer_suggests_the_indoor_ftp(client):
+    await _signup(client, "rider@example.com")
+    athlete_id = (await client.get("/athletes/me")).json()["id"]
+    ramp = _seconds((300, 100), *((60, 150 + 20 * step) for step in range(13)))  # last minute 390 W
+    ride = await _upload_ride(client, athlete_id, 5, ramp)
+    await client.patch(f"/athletes/{athlete_id}/activities/{ride}", json={"activity_type": "indoor_cycling"})
+    steps = [{"duration_s": 60, "power": {"unit": "watts", "low": 150 + 20 * step}, "test": "ramp"} for step in range(13)]
+    await _done_test(client, athlete_id, 5, steps, ride)
+
+    profile = (await client.get(f"/athletes/{athlete_id}/power-profile")).json()
+    assert profile["ftp_suggestion"] is None  # no outdoor rides
+    assert profile["indoor_ftp_suggestion"]["basis"] == "ramp_test"
+    assert profile["indoor_ftp_suggestion"]["ftp_w"] == pytest.approx(292.5, abs=1)
+
+
+async def test_an_ftp_test_is_for_a_ride(client):
+    await _signup(client, "rider@example.com")
+    athlete_id = (await client.get("/athletes/me")).json()["id"]
+    run = {"planned_date": "2026-12-01", "title": "Run", "targets": [], "sport": "running",
+           "workout": [{"duration_s": 1200, "rpe": 9, "test": "20min"}]}  # fmt: skip
+    assert (await client.post(f"/athletes/{athlete_id}/planned-sessions", json=run)).status_code == 422

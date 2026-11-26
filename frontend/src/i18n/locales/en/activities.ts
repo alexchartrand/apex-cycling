@@ -306,6 +306,8 @@ export default {
     suggest: "Your data suggests an FTP of about {{watts}} W (you have {{current}} W).",
     basis: "95 % of your best {{duration}}, {{power}} W.",
     basisHour: "Your best hour, {{power}} W — higher than 95 % of your best 20 minutes.",
+    basisTest: "From your {{test}} on {{date}}: {{share}} % of its best {{duration}}, {{power}} W.",
+    tests: { ramp_test: "ramp test", test_8min: "8-minute test", test_20min: "20-minute test" },
     basisCp: "No 20-minute effort lately, so it's 96 % of your critical power, {{power}} W.",
     update: "Set FTP to {{watts}} W",
     notNow: "Not now",

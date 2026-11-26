@@ -120,7 +120,12 @@ export interface WorkoutStep {
   load?: LoadTarget | null;
   rest_s?: number | null;
   tempo?: string | null;
+  /** The effort of an FTP test (rides only): a done plan linked to a powered ride suggests an FTP from it. */
+  test?: FtpTest | null;
 }
+
+export const FTP_TESTS = ["ramp", "20min", "8min"] as const;
+export type FtpTest = (typeof FTP_TESTS)[number];
 
 /** A repeat inside a repeat holds steps only: nesting stops at one level. */
 export interface InnerRepeat {

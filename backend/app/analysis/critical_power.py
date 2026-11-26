@@ -31,6 +31,13 @@ FTP_HOUR_S = 3600
 # only a tight fit is used, the bar the power-profile card trusts a fit at.
 FTP_FROM_CP = 0.96
 CP_MIN_R_SQUARED = 0.98
+
+# FTP tests: protocol → (the ride's best power over this many seconds, × share).
+# Ramp: 75 % of the best minute; 8 min (Carmichael, two efforts): 90 % of the
+# better one; 20 min: 95 %. A test is the hardest part of its ride, so the
+# ride's own best power at that duration is the test effort.
+TEST_PROTOCOLS: dict[str, tuple[int, float]] = {"ramp": (60, 0.75), "8min": (480, 0.90), "20min": (1200, 0.95)}
+TEST_BASIS = {"ramp": "ramp_test", "8min": "test_8min", "20min": "test_20min"}
 # A suggestion within this share of the current FTP isn't worth a prompt.
 SUGGESTION_MARGIN = 0.02
 
@@ -81,7 +88,9 @@ class FtpEstimate:
     ftp_w: float
     # "best_20min": FTP_FROM_20_MIN × `source_power_w` over `source_duration_s`;
     # "best_60min": `source_power_w`, the best hour;
-    # "critical_power": FTP_FROM_CP × `fit.cp_w`.
+    # "critical_power": FTP_FROM_CP × `fit.cp_w`;
+    # "ramp_test" / "test_8min" / "test_20min": a planned test's ride, `source_*`
+    # its best power over the protocol's duration (`TEST_PROTOCOLS`).
     basis: str
     source_duration_s: int | None = None
     source_power_w: float | None = None
@@ -105,6 +114,29 @@ def estimate_ftp(curve: Sequence[tuple[int, float]]) -> FtpEstimate | None:
     if fit is not None and fit.r_squared >= CP_MIN_R_SQUARED:
         return FtpEstimate(ftp_w=fit.cp_w * FTP_FROM_CP, basis="critical_power", fit=fit)
     return None
+
+
+def ftp_from_test(protocol: str, ride_curve: Sequence[tuple[int, float]]) -> FtpEstimate | None:
+    """The FTP a test ride gives by its protocol, None for an unknown protocol
+    or a ride without power at the protocol's duration."""
+    if protocol not in TEST_PROTOCOLS:
+        return None
+    duration_s, share = TEST_PROTOCOLS[protocol]
+    power_w = next((p for t, p in ride_curve if t == duration_s and p > 0), None)
+    if power_w is None:
+        return None
+    return FtpEstimate(
+        ftp_w=power_w * share, basis=TEST_BASIS[protocol], source_duration_s=duration_s, source_power_w=power_w
+    )
+
+
+def highest(estimates: Iterable[FtpEstimate | None]) -> FtpEstimate | None:
+    """The highest estimate (the first one on a tie), None when there are none."""
+    best: FtpEstimate | None = None
+    for estimate in estimates:
+        if estimate is not None and (best is None or estimate.ftp_w > best.ftp_w):
+            best = estimate
+    return best
 
 
 def worth_suggesting(suggested_w: float, current_w: float | None) -> bool:

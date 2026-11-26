@@ -134,6 +134,14 @@ describe("validation", () => {
     expect(errorsOf(withStep(patch))).toEqual([field]);
   });
 
+  it("an FTP test effort is a ride's, and round-trips", () => {
+    const payload = draftPayload(withStep({ duration: "20:00", ftpTest: "20min" }));
+    expect(payload?.steps[0]).toMatchObject({ duration_s: 1200, test: "20min" });
+    expect(draftOf(payload!.steps).steps[0]).toMatchObject({ ftpTest: "20min" });
+    expect(draftPayload(withStep({ duration: "20:00" }))?.steps[0]).not.toHaveProperty("test");
+    expect(errorsOf({ ...withStep({ ftpTest: "ramp" }), sport: "running" })).toEqual(["sport"]);
+  });
+
   it("a run has pace and heart-rate targets, a ride no pace", () => {
     const run = (patch: Partial<DraftStep>): WorkoutDraft => ({ ...withStep(patch), sport: "running" });
     expect(errorsOf(run({ paceUnit: "threshold_pct", paceLow: "95", paceHigh: "102" }))).toEqual([]);

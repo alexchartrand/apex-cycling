@@ -3,7 +3,7 @@ import { useState } from "react";
 import { useTranslation } from "react-i18next";
 import { Button, Checkbox, IconButton, Input, Select, Textarea } from "../../components/ui";
 import { EVENT_START_TYPES, STANDARD_EVENT_KEYS, type StandardEventKey } from "../records/types";
-import { LIFT_KEYS, STEP_KINDS, type LiftKey, type StepKind, type WorkoutSport } from "./types";
+import { FTP_TESTS, LIFT_KEYS, STEP_KINDS, type FtpTest, type LiftKey, type StepKind, type WorkoutSport } from "./types";
 import {
   LIMITS,
   appendNode,
@@ -326,6 +326,21 @@ function StepCard({ step, shared, first, last }: { step: DraftStep; shared: Shar
               {Array.from({ length: 10 }, (_, i) => String(i + 1)).map((value) => (
                 <option key={value} value={value}>
                   {value}
+                </option>
+              ))}
+            </Select>
+          )}
+          {(cycling || step.ftpTest !== "") && (
+            <Select
+              label={t("editor.ftpTest")}
+              value={step.ftpTest}
+              error={step.ftpTest !== "" && !cycling ? error("sport") : undefined}
+              onChange={(e) => set({ ftpTest: e.target.value as "" | FtpTest })}
+            >
+              <option value="">{t("editor.noFtpTest")}</option>
+              {FTP_TESTS.map((test) => (
+                <option key={test} value={test}>
+                  {t(`ftpTests.${test}`)}
                 </option>
               ))}
             </Select>

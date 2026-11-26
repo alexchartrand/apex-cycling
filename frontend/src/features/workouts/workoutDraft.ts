@@ -2,8 +2,10 @@ import { paceText, parsePace, type Formatters } from "../../i18n/format";
 import { parseTimeInput, timeToInput } from "../records/timeInput";
 import { EVENT_START_TYPES, STANDARD_EVENT_KEYS, type StandardEventKey } from "../records/types";
 import {
+  FTP_TESTS,
   LIFT_KEYS,
   isRepeat,
+  type FtpTest,
   type InnerRepeat,
   type LiftKey,
   type StepKind,
@@ -98,6 +100,8 @@ export type DraftStep = {
   /** Typed like a duration ("2:00", "90"). */
   rest: string;
   tempo: string;
+  /** "" = not an FTP test effort (rides only). */
+  ftpTest: "" | FtpTest;
 };
 
 export type DraftRepeat = { id: string; type: "repeat"; count: string; steps: DraftNode[] };
@@ -225,6 +229,7 @@ export function newStep(kind: StepKind = "work", duration = "5:00"): DraftStep {
     loadHigh: "",
     rest: "",
     tempo: "",
+    ftpTest: "",
   };
 }
 
@@ -285,6 +290,7 @@ function stepDraft(step: WorkoutStep, fmt: Fmt): DraftStep {
     loadHigh: numberText(step.load?.high, decimal),
     rest: step.rest_s ? durationToInput(step.rest_s) : "",
     tempo: step.tempo ?? "",
+    ftpTest: (FTP_TESTS as readonly string[]).includes(step.test ?? "") ? (step.test as FtpTest) : "",
   };
 }
 
@@ -458,6 +464,7 @@ function stepErrors(step: DraftStep, sport: WorkoutSport): StepField[] {
   if (sport === "strength") errors.push(...gymErrors(step));
   if (sport === "running" && (step.lengthMode === "laps" || step.eventKey !== "" || step.chainring.trim() !== "" || step.cog.trim() !== "")) errors.push("sport");
   if (sport !== "running" && step.paceUnit !== "") errors.push("sport");
+  if (sport !== "cycling" && step.ftpTest !== "") errors.push("sport");
   if (sport === "strength" && strengthMisfit(step)) errors.push("sport");
   if (step.paceUnit !== "") {
     const { min, max } = step.paceUnit === "threshold_pct" ? LIMITS.thresholdPct : LIMITS.paceS;
@@ -572,6 +579,7 @@ function stepPayload(step: DraftStep): WorkoutStep {
     start_type: step.eventKey ? step.startType || null : null,
     target_time_ms: step.eventKey && step.targetTime.trim() !== "" ? parseTimeInput(step.targetTime) : null,
     gear: chainring == null ? null : { chainring_teeth: chainring, cog_teeth: number(step.cog)! },
+    ...(step.ftpTest === "" ? {} : { test: step.ftpTest }),
   };
 }
 

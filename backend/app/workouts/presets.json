@@ -2299,5 +2299,425 @@
         "rpe": 2
       }
     ]
+  },
+  {
+    "key": "ftp-test-ramp",
+    "name": {
+      "en": "FTP test – ramp",
+      "fr": "Test FTP – rampe"
+    },
+    "description": {
+      "en": "One-minute steps that climb until you can't hold them. Your FTP is about 75 % of your best minute. Best on a trainer.",
+      "fr": "Paliers d'une minute qui montent jusqu'à épuisement. Votre FTP vaut environ 75 % de votre meilleure minute. Idéal sur home trainer."
+    },
+    "tags": {
+      "en": [
+        "test",
+        "ftp"
+      ],
+      "fr": [
+        "test",
+        "ftp"
+      ]
+    },
+    "steps": [
+      {
+        "kind": "warmup",
+        "duration_s": 300,
+        "label": {
+          "en": "Warm-up",
+          "fr": "Échauffement"
+        },
+        "power": {
+          "unit": "ftp_pct",
+          "low": 45
+        },
+        "rpe": 2
+      },
+      {
+        "duration_s": 60,
+        "label": {
+          "en": "Ramp 1",
+          "fr": "Palier 1"
+        },
+        "power": {
+          "unit": "ftp_pct",
+          "low": 50
+        },
+        "test": "ramp"
+      },
+      {
+        "duration_s": 60,
+        "label": {
+          "en": "Ramp 2",
+          "fr": "Palier 2"
+        },
+        "power": {
+          "unit": "ftp_pct",
+          "low": 56
+        },
+        "test": "ramp"
+      },
+      {
+        "duration_s": 60,
+        "label": {
+          "en": "Ramp 3",
+          "fr": "Palier 3"
+        },
+        "power": {
+          "unit": "ftp_pct",
+          "low": 62
+        },
+        "test": "ramp"
+      },
+      {
+        "duration_s": 60,
+        "label": {
+          "en": "Ramp 4",
+          "fr": "Palier 4"
+        },
+        "power": {
+          "unit": "ftp_pct",
+          "low": 68
+        },
+        "test": "ramp"
+      },
+      {
+        "duration_s": 60,
+        "label": {
+          "en": "Ramp 5",
+          "fr": "Palier 5"
+        },
+        "power": {
+          "unit": "ftp_pct",
+          "low": 74
+        },
+        "test": "ramp"
+      },
+      {
+        "duration_s": 60,
+        "label": {
+          "en": "Ramp 6",
+          "fr": "Palier 6"
+        },
+        "power": {
+          "unit": "ftp_pct",
+          "low": 80
+        },
+        "test": "ramp"
+      },
+      {
+        "duration_s": 60,
+        "label": {
+          "en": "Ramp 7",
+          "fr": "Palier 7"
+        },
+        "power": {
+          "unit": "ftp_pct",
+          "low": 86
+        },
+        "test": "ramp"
+      },
+      {
+        "duration_s": 60,
+        "label": {
+          "en": "Ramp 8",
+          "fr": "Palier 8"
+        },
+        "power": {
+          "unit": "ftp_pct",
+          "low": 92
+        },
+        "test": "ramp"
+      },
+      {
+        "duration_s": 60,
+        "label": {
+          "en": "Ramp 9",
+          "fr": "Palier 9"
+        },
+        "power": {
+          "unit": "ftp_pct",
+          "low": 98
+        },
+        "test": "ramp"
+      },
+      {
+        "duration_s": 60,
+        "label": {
+          "en": "Ramp 10",
+          "fr": "Palier 10"
+        },
+        "power": {
+          "unit": "ftp_pct",
+          "low": 104
+        },
+        "test": "ramp"
+      },
+      {
+        "duration_s": 60,
+        "label": {
+          "en": "Ramp 11",
+          "fr": "Palier 11"
+        },
+        "power": {
+          "unit": "ftp_pct",
+          "low": 110
+        },
+        "test": "ramp"
+      },
+      {
+        "duration_s": 60,
+        "label": {
+          "en": "Ramp 12",
+          "fr": "Palier 12"
+        },
+        "power": {
+          "unit": "ftp_pct",
+          "low": 116
+        },
+        "test": "ramp"
+      },
+      {
+        "duration_s": 60,
+        "label": {
+          "en": "Ramp 13",
+          "fr": "Palier 13"
+        },
+        "power": {
+          "unit": "ftp_pct",
+          "low": 122
+        },
+        "test": "ramp"
+      },
+      {
+        "duration_s": 60,
+        "label": {
+          "en": "Ramp 14",
+          "fr": "Palier 14"
+        },
+        "power": {
+          "unit": "ftp_pct",
+          "low": 128
+        },
+        "test": "ramp"
+      },
+      {
+        "duration_s": 60,
+        "label": {
+          "en": "Ramp 15",
+          "fr": "Palier 15"
+        },
+        "power": {
+          "unit": "ftp_pct",
+          "low": 134
+        },
+        "test": "ramp"
+      },
+      {
+        "label": {
+          "en": "Keep climbing",
+          "fr": "Continuez à monter"
+        },
+        "power": {
+          "unit": "ftp_pct",
+          "low": 140
+        },
+        "test": "ramp",
+        "notes": {
+          "en": "Add about 6 % FTP every minute and stop when you can't hold the power. Press lap when done.",
+          "fr": "Ajoutez environ 6 % de FTP par minute et arrêtez quand vous ne tenez plus la puissance. Appuyez sur tour à la fin."
+        }
+      },
+      {
+        "kind": "cooldown",
+        "duration_s": 600,
+        "label": {
+          "en": "Cool-down",
+          "fr": "Retour au calme"
+        },
+        "power": {
+          "unit": "ftp_pct",
+          "low": 45,
+          "high": 55
+        },
+        "rpe": 2
+      }
+    ]
+  },
+  {
+    "key": "ftp-test-20min",
+    "name": {
+      "en": "FTP test – 20 min",
+      "fr": "Test FTP – 20 min"
+    },
+    "description": {
+      "en": "The classic field test: a hard opener, then 20 minutes as hard as you can hold evenly. Your FTP is about 95 % of it.",
+      "fr": "Le test de terrain classique : un effort d'ouverture, puis 20 minutes aussi fort que possible, de façon régulière. Votre FTP vaut environ 95 % de cette puissance."
+    },
+    "tags": {
+      "en": [
+        "test",
+        "ftp"
+      ],
+      "fr": [
+        "test",
+        "ftp"
+      ]
+    },
+    "steps": [
+      {
+        "kind": "warmup",
+        "duration_s": 1200,
+        "label": {
+          "en": "Warm-up",
+          "fr": "Échauffement"
+        },
+        "power": {
+          "unit": "ftp_pct",
+          "low": 50,
+          "high": 65
+        },
+        "rpe": 3
+      },
+      {
+        "duration_s": 300,
+        "label": {
+          "en": "Opener",
+          "fr": "Ouverture"
+        },
+        "power": {
+          "unit": "ftp_pct",
+          "low": 105,
+          "high": 110
+        },
+        "rpe": 8,
+        "notes": {
+          "en": "Hard but not all-out, to clear the legs before the test.",
+          "fr": "Fort mais pas à fond, pour ouvrir les jambes avant le test."
+        }
+      },
+      {
+        "kind": "recovery",
+        "duration_s": 600,
+        "label": {
+          "en": "Recovery",
+          "fr": "Récupération"
+        },
+        "power": {
+          "unit": "ftp_pct",
+          "low": 50
+        }
+      },
+      {
+        "duration_s": 1200,
+        "label": {
+          "en": "20-minute test",
+          "fr": "Test de 20 minutes"
+        },
+        "rpe": 10,
+        "test": "20min",
+        "notes": {
+          "en": "As hard as you can hold for the whole 20 minutes. Start a little easy, finish strong.",
+          "fr": "Aussi fort que vous pouvez tenir pendant 20 minutes. Partez un peu en dessous, finissez fort."
+        }
+      },
+      {
+        "kind": "cooldown",
+        "duration_s": 600,
+        "label": {
+          "en": "Cool-down",
+          "fr": "Retour au calme"
+        },
+        "power": {
+          "unit": "ftp_pct",
+          "low": 45,
+          "high": 55
+        },
+        "rpe": 2
+      }
+    ]
+  },
+  {
+    "key": "ftp-test-8min",
+    "name": {
+      "en": "FTP test – 2 × 8 min",
+      "fr": "Test FTP – 2 × 8 min"
+    },
+    "description": {
+      "en": "Two 8-minute all-out efforts with 10 minutes between them. Your FTP is about 90 % of the better one.",
+      "fr": "Deux efforts à fond de 8 minutes, 10 minutes de récupération entre les deux. Votre FTP vaut environ 90 % du meilleur."
+    },
+    "tags": {
+      "en": [
+        "test",
+        "ftp"
+      ],
+      "fr": [
+        "test",
+        "ftp"
+      ]
+    },
+    "steps": [
+      {
+        "kind": "warmup",
+        "duration_s": 900,
+        "label": {
+          "en": "Warm-up",
+          "fr": "Échauffement"
+        },
+        "power": {
+          "unit": "ftp_pct",
+          "low": 50,
+          "high": 65
+        },
+        "rpe": 3
+      },
+      {
+        "type": "repeat",
+        "count": 2,
+        "steps": [
+          {
+            "duration_s": 480,
+            "label": {
+              "en": "8-minute test",
+              "fr": "Test de 8 minutes"
+            },
+            "rpe": 10,
+            "test": "8min",
+            "notes": {
+              "en": "As hard as you can hold for 8 minutes.",
+              "fr": "Aussi fort que vous pouvez tenir pendant 8 minutes."
+            }
+          },
+          {
+            "kind": "recovery",
+            "duration_s": 600,
+            "label": {
+              "en": "Recovery",
+              "fr": "Récupération"
+            },
+            "power": {
+              "unit": "ftp_pct",
+              "low": 50
+            }
+          }
+        ]
+      },
+      {
+        "kind": "cooldown",
+        "duration_s": 600,
+        "label": {
+          "en": "Cool-down",
+          "fr": "Retour au calme"
+        },
+        "power": {
+          "unit": "ftp_pct",
+          "low": 45,
+          "high": 55
+        },
+        "rpe": 2
+      }
+    ]
   }
 ]

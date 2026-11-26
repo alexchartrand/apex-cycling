@@ -22,6 +22,30 @@ class StepKind(str, enum.Enum):
     COOLDOWN = "cooldown"
 
 
+class FtpTest(str, enum.Enum):
+    """The FTP test protocol a step is the effort of (a ride's step only); a
+    done plan with one, linked to a powered recording, suggests an FTP from it
+    (`critical_power.TEST_PROTOCOLS`)."""
+
+    RAMP = "ramp"
+    TWENTY_MIN = "20min"
+    EIGHT_MIN = "8min"
+
+
+def ftp_test_in(raw_items: list[dict] | None) -> str | None:
+    """The protocol of the first test step in a stored step tree (plain JSON, as
+    `PlannedSession.workout` keeps it), else None."""
+    for item in raw_items or []:
+        if not isinstance(item, dict):
+            continue
+        if item.get("test"):
+            return str(item["test"])
+        found = ftp_test_in(item.get("steps"))
+        if found:
+            return found
+    return None
+
+
 def _blank_is_none(value: str | None) -> str | None:
     value = value.strip() if value else None
     return value or None
@@ -191,6 +215,8 @@ class WorkoutStep(BaseModel):
     load: LoadTarget | None = None
     rest_s: int | None = Field(default=None, ge=0, le=900)
     tempo: str | None = Field(default=None, max_length=80)
+    # The effort of an FTP test (rides only).
+    test: FtpTest | None = None
 
     _clean_text = field_validator("label", "notes", "tempo")(_blank_is_none)
 
@@ -294,6 +320,8 @@ def check_sport(sport: str, items: list) -> None:
             raise ValueError("A pace target is for a running workout")
         if sport != "strength" and step.is_gym:
             raise ValueError("Sets, reps, loads and lifts are for a gym workout")
+        if sport != "cycling" and step.test is not None:
+            raise ValueError("An FTP test is for a ride")
 
 
 def structure_size(items: list[WorkoutStep | RepeatBlock | InnerRepeat]) -> int:

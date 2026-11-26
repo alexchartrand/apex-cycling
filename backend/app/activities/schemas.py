@@ -82,11 +82,17 @@ class FtpSuggestion(BaseModel):
     ftp_w: float
     # "best_20min": 95 % of the best power over `source_duration_s` (the source_*
     # fields); "best_60min": the best hour itself, when it is higher;
-    # "critical_power": 96 % of `cp_w`, when there is no 20-minute effort.
-    basis: Literal["best_20min", "best_60min", "critical_power"] = "best_20min"
+    # "critical_power": 96 % of `cp_w`, when there is no 20-minute effort;
+    # "ramp_test" / "test_8min" / "test_20min": a done planned test
+    # (`source_plan_id`) on `source_activity_id`, when it gives the higher FTP.
+    basis: Literal["best_20min", "best_60min", "critical_power", "ramp_test", "test_8min", "test_20min"] = (
+        "best_20min"
+    )
     source_duration_s: int | None = None
     source_activity_id: uuid.UUID | None = None
     source_power_w: float | None = None
+    source_plan_id: uuid.UUID | None = None
+    source_date: date | None = None
     cp_w: float | None = None
     cp_r_squared: float | None = None
     cp_points: int | None = None

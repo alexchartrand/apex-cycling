@@ -164,10 +164,13 @@ export interface FtpSuggestion {
   ftp_w: number;
   /** best_20min: 95 % of `source_power_w` over `source_duration_s`; best_60min: the best hour itself (when higher);
    * critical_power: 96 % of `cp_w` (no 20-minute effort). */
-  basis?: "best_20min" | "best_60min" | "critical_power";
+  basis?: "best_20min" | "best_60min" | "critical_power" | "ramp_test" | "test_8min" | "test_20min";
   source_duration_s: number | null;
   source_activity_id: string | null;
   source_power_w: number | null;
+  /** A planned test's result: the plan and its day. */
+  source_plan_id?: string | null;
+  source_date?: string | null;
   cp_w?: number | null;
   cp_r_squared?: number | null;
   cp_points?: number | null;

@@ -23,6 +23,9 @@ import type { PowerProfile } from "./types";
 import { usePowerProfile } from "./useActivities";
 import { useQueryClient } from "@tanstack/react-query";
 
+/** The share of a test's effort that is the FTP (`critical_power.TEST_PROTOCOLS`). */
+const TEST_SHARE_PCT = { ramp_test: 75, test_8min: 90, test_20min: 95 } as const;
+
 /** Critical power and W′ from the recent best efforts, and the FTPs they suggest. */
 export function PowerProfileCard({ athleteId }: { athleteId: string }) {
   const { t } = useTranslation("activities");
@@ -116,7 +119,15 @@ function FtpSuggestionPrompt({ athleteId, profile, kind }: { athleteId: string; 
       <p>
         {text}{" "}
         <span className="power-profile__basis">
-          {suggestion.basis === "critical_power"
+          {suggestion.basis === "ramp_test" || suggestion.basis === "test_8min" || suggestion.basis === "test_20min"
+            ? t("profile.basisTest", {
+                test: t(`profile.tests.${suggestion.basis}`),
+                date: fmt.date(suggestion.source_date, "medium"),
+                share: TEST_SHARE_PCT[suggestion.basis],
+                duration: durationLabel(suggestion.source_duration_s ?? 1200),
+                power: fmt.number(suggestion.source_power_w ?? suggestion.ftp_w, 0),
+              })
+            : suggestion.basis === "critical_power"
             ? t("profile.basisCp", { power: fmt.number(suggestion.cp_w ?? suggestion.ftp_w / 0.96, 0) })
             : suggestion.basis === "best_60min"
             ? t("profile.basisHour", { power: fmt.number(suggestion.source_power_w ?? suggestion.ftp_w, 0) })

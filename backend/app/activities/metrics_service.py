@@ -41,7 +41,9 @@ from app.athletes.models import Athlete, AthleteMetric
 from app.athletes.service import DatedValue, metrics_as_of, metrics_at
 from app.auth.models import User
 from app.clubs.models import Club
+from app.planning.models import PlannedSession, PlanStatus
 from app.training.models import TrainingEvent
+from app.workouts.schemas import ftp_test_in
 from app.workouts.structure import Thresholds
 
 # Load older than this before the first day shown is left out: CTL fades with a
@@ -409,12 +411,89 @@ async def best_power_curve(
     return [best[duration] for duration in sorted(best)]
 
 
-def _ftp_suggestion(curve: list[PowerCurvePoint], current_w: float | None) -> FtpSuggestion | None:
-    """The curve's FTP estimate (best 20 min or best hour, else CP), unless within a couple of
-    percent of `current_w`."""
-    estimate = critical_power.estimate_ftp([(point.duration_s, point.power_w) for point in curve])
+@dataclass(frozen=True)
+class _FtpTestResult:
+    estimate: critical_power.FtpEstimate
+    plan_id: uuid.UUID
+    activity_id: uuid.UUID
+    day: date
+    indoor: bool
+
+
+async def _test_recording(db: AsyncSession, visible: list, plan: PlannedSession) -> Activity | None:
+    """The powered ride a done plan was ridden as: its own recording, else the
+    first powered ride linked to its session."""
+    rides = [*visible, Activity.has_power.is_(True), Activity.activity_type.in_(CYCLING_TYPE_VALUES)]
+    if plan.activity_id is not None:
+        return await db.scalar(select(Activity).where(*rides, Activity.id == plan.activity_id))
+    if plan.training_event_id is None:
+        return None
+    return await db.scalar(
+        select(Activity)
+        .where(*rides, Activity.training_event_id == plan.training_event_id)
+        .order_by(Activity.start_time)
+        .limit(1)
+    )
+
+
+async def _ftp_tests(db: AsyncSession, athlete: Athlete, viewer: User, since: date) -> list[_FtpTestResult]:
+    """The FTP each done planned test since `since` gives (its workout has a
+    step marked `test`), from the ride it was linked to (`visible_conditions`,
+    so a coach never gets a Strava-derived FTP)."""
+    plans = await db.scalars(
+        select(PlannedSession)
+        .where(
+            PlannedSession.athlete_id == athlete.id,
+            PlannedSession.status == PlanStatus.DONE.value,
+            PlannedSession.planned_date >= since,
+        )
+        .order_by(PlannedSession.planned_date)
+    )
+    visible = visible_conditions(athlete, viewer)
+    results: list[_FtpTestResult] = []
+    for plan in plans:
+        protocol = ftp_test_in(plan.workout)
+        if protocol is None:
+            continue
+        ride = await _test_recording(db, visible, plan)
+        if ride is None:
+            continue
+        points = await db.scalars(select(ActivityPowerCurve).where(ActivityPowerCurve.activity_id == ride.id))
+        estimate = critical_power.ftp_from_test(protocol, [(point.duration_s, point.power_w) for point in points])
+        if estimate is not None:
+            results.append(
+                _FtpTestResult(
+                    estimate=estimate,
+                    plan_id=plan.id,
+                    activity_id=ride.id,
+                    day=plan.planned_date,
+                    indoor=is_indoor_ride(ride.activity_type),
+                )
+            )
+    return results
+
+
+def _ftp_suggestion(
+    curve: list[PowerCurvePoint], current_w: float | None, tests: Sequence[_FtpTestResult] = ()
+) -> FtpSuggestion | None:
+    """The highest of the curve's FTP estimate (best 20 min or best hour, else
+    CP) and the planned tests' results, unless within a couple of percent of
+    `current_w`."""
+    from_curve = critical_power.estimate_ftp([(point.duration_s, point.power_w) for point in curve])
+    estimate = critical_power.highest([from_curve, *(test.estimate for test in tests)])
     if estimate is None or not critical_power.worth_suggesting(estimate.ftp_w, current_w):
         return None
+    test = next((test for test in tests if test.estimate is estimate), None)
+    if test is not None:
+        return FtpSuggestion(
+            ftp_w=estimate.ftp_w,
+            basis=estimate.basis,
+            source_duration_s=estimate.source_duration_s,
+            source_activity_id=test.activity_id,
+            source_power_w=estimate.source_power_w,
+            source_plan_id=test.plan_id,
+            source_date=test.day,
+        )
     if estimate.fit is not None:
         return FtpSuggestion(
             ftp_w=estimate.ftp_w,
@@ -430,6 +509,7 @@ def _ftp_suggestion(curve: list[PowerCurvePoint], current_w: float | None) -> Ft
         source_duration_s=source.duration_s,
         source_activity_id=source.activity_id,
         source_power_w=source.power_w,
+        source_date=source.start_time.date() if source.start_time else None,
     )
 
 
@@ -448,7 +528,9 @@ async def power_profile(db: AsyncSession, athlete: Athlete, viewer: User, *, day
     indoor_curve = await best_power_curve(db, athlete, viewer, start=start, end=None, types=indoor_types)
 
     fit = critical_power.fit_critical_power([(point.duration_s, point.power_w) for point in curve])
-    today = local_day(now, await athlete_timezone(db, athlete))
+    zone = await athlete_timezone(db, athlete)
+    today = local_day(now, zone)
+    tests = await _ftp_tests(db, athlete, viewer, local_day(start, zone))
     values = await metrics_at(db, athlete.id, today)
     current_w = float(values["ftp_w"].value) if values["ftp_w"] is not None else None
     indoor_w = float(values["indoor_ftp_w"].value) if values["indoor_ftp_w"] is not None else None
@@ -460,9 +542,11 @@ async def power_profile(db: AsyncSession, athlete: Athlete, viewer: User, *, day
         if fit
         else None,
         ftp_current_w=current_w,
-        ftp_suggestion=_ftp_suggestion(outdoor_curve, current_w),
+        ftp_suggestion=_ftp_suggestion(outdoor_curve, current_w, [test for test in tests if not test.indoor]),
         indoor_ftp_current_w=indoor_w,
-        indoor_ftp_suggestion=_ftp_suggestion(indoor_curve, indoor_w if indoor_w is not None else current_w),
+        indoor_ftp_suggestion=_ftp_suggestion(
+            indoor_curve, indoor_w if indoor_w is not None else current_w, [test for test in tests if test.indoor]
+        ),
     )
 
 

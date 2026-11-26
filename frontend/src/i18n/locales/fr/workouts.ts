@@ -81,6 +81,7 @@ export default {
     hang_clean: "Épaulé suspendu",
   },
   sports: { cycling: "Vélo", running: "Course", strength: "Musculation" },
+  ftpTests: { ramp: "Test en rampe", "20min": "Test de 20 minutes", "8min": "Test de 8 minutes" },
   steps: {
     times_one: "{{count}} ×",
     times_other: "{{count}} ×",
@@ -153,6 +154,8 @@ export default {
     cadence: "Cadence",
     rpe: "RPE",
     noRpe: "—",
+    ftpTest: "Test FTP",
+    noFtpTest: "Pas un test",
     event: "Épreuve",
     noEvent: "Aucune épreuve",
     start: "Départ",

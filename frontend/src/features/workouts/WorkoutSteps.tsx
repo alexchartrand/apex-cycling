@@ -83,6 +83,7 @@ function StepView({ step, gearLabels }: { step: WorkoutStep; gearLabels?: GearLa
     step.power ? `${range(step.power.low, step.power.high)} ${step.power.unit === "ftp_pct" ? t("units.ftpPct") : t("units.w")}` : null,
     step.cadence ? `${range(step.cadence.low, step.cadence.high)} ${running ? t("units.spm") : t("units.rpm")}` : null,
     step.rpe != null ? t("steps.rpe", { value: step.rpe }) : null,
+    step.test ? t(`ftpTests.${step.test}`) : null,
     step.target_time_ms != null ? formatRecordTime(step.target_time_ms, fmt) : null,
     step.gear ? gearText(step.gear.chainring_teeth, step.gear.cog_teeth, gearLabels) : null,
   ].filter(Boolean);

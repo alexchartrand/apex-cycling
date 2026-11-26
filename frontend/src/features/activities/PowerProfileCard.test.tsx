@@ -96,6 +96,23 @@ describe("PowerProfileCard", () => {
     expect(await screen.findByText(/(Your best hour|Votre meilleure heure), 292 W/)).toBeInTheDocument();
   });
 
+  it("explains a suggestion that comes from a planned test", async () => {
+    current = {
+      ...profile,
+      ftp_suggestion: {
+        ftp_w: 300,
+        basis: "ramp_test",
+        source_duration_s: 60,
+        source_activity_id: "act1",
+        source_power_w: 400,
+        source_plan_id: "p1",
+        source_date: "2026-11-20",
+      },
+    };
+    renderCard();
+    expect(await screen.findByText(/(ramp test|test en rampe).*75 %.*400 W/)).toBeInTheDocument();
+  });
+
   it("explains a suggestion that comes from critical power", async () => {
     current = {
       ...profile,
