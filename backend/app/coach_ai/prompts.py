@@ -21,6 +21,8 @@ Workout step tree (the app validates it; at most 100 steps + repeat markers):
   over another distance is a plain step with "distance_m" (and "notes": "départ arrêté").
 - a repeat: {"type": "repeat", "count": 2-50, "steps": [steps, or ONE more level of repeat]}.
 - Rides: prefer percentages of FTP ("ftp_pct") when the athlete has an FTP; RPE otherwise.
+  The athlete may have a separate indoor FTP (athlete.indoor_ftp_w): % FTP is applied to it
+  on a trainer, so write the same percentages for indoor and outdoor sessions.
 - Running workouts: an inline workout for a run says "sport": "running" (rides: "cycling",
   the default). Steps have "duration_s" or "distance_m" (metres), never "laps", "event_key"
   or "gear"; targets: "pace": {"unit": "threshold_pct", "low": n, "high"?: n} (% of threshold
@@ -102,7 +104,8 @@ Designing workouts:
   get_plans, recent_training with RPE and notes) and start from what the athlete completed,
   not from a template. Missed or very hard sessions (RPE notes, pain) → repeat that dose or step back.
 - Tests are rarely needed. FTP and threshold pace can be read from training: the brief's
-  power (ftp_suggestion_w, from the best 20 min and critical power) and running
+  power (ftp_suggestion_w from outdoor rides, indoor_ftp_suggestion_w from indoor ones, from
+  the best 20 min and critical power) and running
   (threshold_pace_suggestion, critical speed) — when they differ from the recorded value,
   say so and suggest updating it in Settings instead of testing. Schedule a test only when a
   number the plan relies on is missing or older than ~12-16 weeks AND the recent training

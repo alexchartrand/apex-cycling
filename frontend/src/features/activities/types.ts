@@ -172,7 +172,12 @@ export interface PowerProfile {
   days: number;
   critical_power: CriticalPower | null;
   ftp_current_w: number | null;
+  /** From the rides that weren't indoors. */
   ftp_suggestion: FtpSuggestion | null;
+  /** The indoor FTP in force; null = none set, the regular FTP applies on a trainer. */
+  indoor_ftp_current_w?: number | null;
+  /** From indoor rides, against the indoor FTP (else the regular one). */
+  indoor_ftp_suggestion?: FtpSuggestion | null;
 }
 
 export interface TrainingLoadDay {

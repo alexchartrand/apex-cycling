@@ -249,6 +249,9 @@ async def power_summary(db: AsyncSession, athlete: Athlete, *, days: int = 90) -
         "cp_w": _round(profile.critical_power.cp_w) if profile.critical_power else None,
         "w_prime_kj": _round(profile.critical_power.w_prime_j / 1000, 1) if profile.critical_power else None,
         "ftp_suggestion_w": _round(profile.ftp_suggestion.ftp_w) if profile.ftp_suggestion else None,
+        "indoor_ftp_suggestion_w": _round(profile.indoor_ftp_suggestion.ftp_w)
+        if profile.indoor_ftp_suggestion
+        else None,
     }
 
 
@@ -405,6 +408,8 @@ async def build_brief(db: AsyncSession, athlete: Athlete, *, locale: str) -> dic
             "weight_kg": metrics["weight_kg"].value if metrics["weight_kg"] else None,
             "ftp_w": metrics["ftp_w"].value if metrics["ftp_w"] else None,
             "ftp_set_on": metrics["ftp_w"].effective_date.isoformat() if metrics["ftp_w"] else None,
+            # On a trainer; null = the regular FTP applies indoors too.
+            "indoor_ftp_w": metrics["indoor_ftp_w"].value if metrics["indoor_ftp_w"] else None,
             "max_hr": metrics["max_hr"].value if metrics["max_hr"] else None,
             "resting_hr": metrics["resting_hr"].value if metrics["resting_hr"] else None,
             "threshold_pace": pace_text(1000 / metrics["threshold_pace_s_per_km"].value)

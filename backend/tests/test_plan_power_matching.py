@@ -259,6 +259,20 @@ async def test_a_plan_linked_to_a_ride_scores_its_power_steps(client, db_session
     assert after["status"] == "done" and after["activity"] is None
 
 
+async def test_an_indoor_ride_is_held_to_the_indoor_ftp(client, db_session):
+    athlete_id = await _athlete_with_ftp(client, db_session)
+    url = f"/athletes/{athlete_id}/planned-sessions"
+    ride = await _upload(client, athlete_id, _ride())
+    await client.patch(f"/athletes/{athlete_id}/activities/{ride['id']}", json={"activity_type": "indoor_cycling"})
+    indoor_ftp = FTP * 0.9
+    await client.post(f"/athletes/{athlete_id}/metrics", json={"effective_date": "2026-01-01", "indoor_ftp_w": round(indoor_ftp)})
+    plan = (await client.post(url, json=_plan(targets=[], workout=INTERVALS, planned_date="2026-06-20"))).json()
+    await client.put(f"{url}/{plan['id']}/activity", json={"activity_id": ride["id"]})
+
+    vo2 = (await client.get(f"{url}/{plan['id']}/comparison")).json()["steps"][1]
+    assert vo2["power_low_w"] == pytest.approx(1.05 * round(indoor_ftp))
+
+
 async def test_a_coach_never_gets_a_strava_rides_numbers(client, db_session):
     athlete_id = await _athlete_with_ftp(client, db_session)
     url = f"/athletes/{athlete_id}/planned-sessions"

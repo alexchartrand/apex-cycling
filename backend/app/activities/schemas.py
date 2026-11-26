@@ -137,8 +137,13 @@ class PowerProfile(BaseModel):
     days: int
     critical_power: CriticalPowerRead | None
     ftp_current_w: float | None
-    # Set only when it differs from the current FTP by more than a couple of percent.
+    # From the rides that weren't indoors; set only when it differs from the
+    # current FTP by more than a couple of percent.
     ftp_suggestion: FtpSuggestion | None
+    # The indoor FTP in force (null = none set, the regular one applies) and a
+    # suggestion from indoor rides, against it (else against the regular FTP).
+    indoor_ftp_current_w: float | None = None
+    indoor_ftp_suggestion: FtpSuggestion | None = None
 
 
 class TrainingLoadDay(BaseModel):

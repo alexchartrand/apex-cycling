@@ -311,6 +311,11 @@ export default {
     update: "Fixer la FTP à {{watts}} W",
     notNow: "Pas maintenant",
     updated: "FTP fixée à {{watts}} W",
+    indoorFtp: "FTP intérieure",
+    indoorSuggestNone: "Vos sorties à l'intérieur suggèrent une FTP intérieure d'environ {{watts}} W. Tant que vous n'en définissez pas, elles utilisent votre FTP ({{current}} W).",
+    indoorSuggest: "Vos sorties à l'intérieur suggèrent une FTP intérieure d'environ {{watts}} W (vous avez {{current}} W).",
+    indoorUpdate: "Fixer la FTP intérieure à {{watts}} W",
+    indoorUpdated: "FTP intérieure fixée à {{watts}} W",
   },
   fitness: {
     details: "Détails",

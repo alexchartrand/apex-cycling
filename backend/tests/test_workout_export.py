@@ -259,6 +259,18 @@ async def test_a_library_workout_downloads_with_my_ftp(client, db_session, _no_p
         assert (await stranger.get(f"{url}/fit", params={"athlete_id": athlete_id})).status_code == 403
 
 
+async def test_trainer_files_use_the_indoor_ftp(client, db_session, _no_presets):
+    athlete_id = await _setup(client, db_session, upload=False)
+    workout = (await client.post("/workouts", json={"name": "Flying 200s", "steps": STEPS})).json()
+    url = f"/workouts/{workout['id']}/export"
+    await client.post(f"/athletes/{athlete_id}/metrics", json={"effective_date": "2026-01-01", "ftp_w": 250, "indoor_ftp_w": 230})
+
+    assert "FTP = 230" in (await client.get(f"{url}/erg")).text
+    # A .fit may be ridden outdoors: the regular FTP (warm-up 50 % of 250 W, as W + 1000).
+    warmup = next(fields for name, fields in _fit_messages((await client.get(f"{url}/fit")).content) if name == "workout_step")
+    assert warmup["custom_target_power_low"] == 1125
+
+
 async def test_a_planned_workout_uses_the_ftp_on_its_date(client, db_session, _no_presets):
     athlete_id = await _setup(client, db_session, upload=False)
     plans = f"/athletes/{athlete_id}/planned-sessions"

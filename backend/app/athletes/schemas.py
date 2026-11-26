@@ -73,6 +73,7 @@ class AthleteMetricWrite(BaseModel):
     effective_date: date
     weight_kg: float | None = Field(default=None, gt=20, lt=250)
     ftp_w: int | None = Field(default=None, gt=0, lt=2500)
+    indoor_ftp_w: int | None = Field(default=None, gt=0, lt=2500)
     max_hr: int | None = Field(default=None, ge=80, le=250)
     resting_hr: int | None = Field(default=None, ge=20, le=150)
     # Running threshold pace, seconds per km (2:00–15:00), and threshold heart rate.
@@ -91,6 +92,7 @@ class AthleteMetricRead(BaseModel):
     effective_date: date
     weight_kg: float | None
     ftp_w: int | None
+    indoor_ftp_w: int | None = None
     max_hr: int | None
     resting_hr: int | None
     threshold_pace_s_per_km: int | None = None
@@ -112,6 +114,7 @@ class CurrentMetricsRead(BaseModel):
     on: date
     weight_kg: DatedValueRead | None
     ftp_w: DatedValueRead | None
+    indoor_ftp_w: DatedValueRead | None = None
     max_hr: DatedValueRead | None
     resting_hr: DatedValueRead | None
     threshold_pace_s_per_km: DatedValueRead | None = None

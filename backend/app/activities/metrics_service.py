@@ -6,7 +6,7 @@ that knows about activities, FTP history, sqorz sessions and time zones.
 
 import asyncio
 import uuid
-from collections.abc import Sequence
+from collections.abc import Collection, Sequence
 from dataclasses import dataclass
 from datetime import date, datetime, timedelta, timezone
 from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
@@ -94,15 +94,24 @@ def _metric_on(metric_rows: Sequence[AthleteMetric], day: date, field: str) -> f
     return float(current.value)
 
 
-def _ftp_on(metric_rows: Sequence[AthleteMetric], day: date) -> float | None:
+def _ftp_on(metric_rows: Sequence[AthleteMetric], day: date, *, indoor: bool = False) -> float | None:
+    """The FTP on `day`; `indoor` (a ride on a trainer, a trainer file) takes
+    the indoor FTP when one was ever entered, else the regular one."""
+    if indoor and (value := _metric_on(metric_rows, day, "indoor_ftp_w")) is not None:
+        return value
     return _metric_on(metric_rows, day, "ftp_w")
 
 
-def thresholds_on(metric_rows: Sequence[AthleteMetric], day: date) -> Thresholds:
-    """FTP, threshold pace, LTHR and max HR in force on `day` (each the first
-    one entered when `day` predates them), for workout estimates."""
+def is_indoor_ride(activity_type: str | None) -> bool:
+    return activity_type == ActivityType.INDOOR_CYCLING.value
+
+
+def thresholds_on(metric_rows: Sequence[AthleteMetric], day: date, *, indoor: bool = False) -> Thresholds:
+    """FTP (the indoor one when `indoor`, see `_ftp_on`), threshold pace, LTHR
+    and max HR in force on `day` (each the first one entered when `day`
+    predates them), for workout estimates."""
     return Thresholds(
-        ftp_w=_metric_on(metric_rows, day, "ftp_w"),
+        ftp_w=_ftp_on(metric_rows, day, indoor=indoor),
         threshold_pace_s_per_km=_metric_on(metric_rows, day, "threshold_pace_s_per_km"),
         lthr=_metric_on(metric_rows, day, "lthr"),
         max_hr=_metric_on(metric_rows, day, "max_hr"),
@@ -134,7 +143,7 @@ def score(activity: Activity, metric_rows: Sequence[AthleteMetric], day: date) -
     cycling FTP); anything else by power."""
     if is_running(activity.activity_type):
         return _running_tss(activity, metric_rows, day)
-    return _tss(activity, _ftp_on(metric_rows, day))
+    return _tss(activity, _ftp_on(metric_rows, day, indoor=is_indoor_ride(activity.activity_type)))
 
 
 async def _metric_rows(db: AsyncSession, athlete_id: uuid.UUID) -> list[AthleteMetric]:
@@ -370,15 +379,22 @@ async def weekly_load_by_type(
 
 
 async def best_power_curve(
-    db: AsyncSession, athlete: Athlete, viewer: User, *, start: datetime | None, end: datetime | None
+    db: AsyncSession,
+    athlete: Athlete,
+    viewer: User,
+    *,
+    start: datetime | None,
+    end: datetime | None,
+    types: Collection[str] = CYCLING_TYPE_VALUES,
 ) -> list[PowerCurvePoint]:
     """The athlete's best power at each standard duration over a date range,
-    with the activity that set it."""
+    with the activity that set it, over the rides of `types` (every cycling
+    type by default)."""
     query = (
         select(ActivityPowerCurve.duration_s, ActivityPowerCurve.power_w, Activity.id, Activity.start_time)
         .join(Activity, Activity.id == ActivityPowerCurve.activity_id)
         # Only rides: a gym session's (or, later, a run's) power isn't cycling power.
-        .where(*visible_conditions(athlete, viewer), Activity.activity_type.in_(CYCLING_TYPE_VALUES))
+        .where(*visible_conditions(athlete, viewer), Activity.activity_type.in_(list(types)))
     )
     if start is not None:
         query = query.where(Activity.start_time >= start)
@@ -393,29 +409,39 @@ async def best_power_curve(
     return [best[duration] for duration in sorted(best)]
 
 
+def _ftp_suggestion(curve: list[PowerCurvePoint], current_w: float | None) -> FtpSuggestion | None:
+    """95 % of the curve's best 20 min, unless within a couple of percent of `current_w`."""
+    suggested = critical_power.suggest_ftp([(point.duration_s, point.power_w) for point in curve])
+    if suggested is None or not critical_power.worth_suggesting(suggested[0], current_w):
+        return None
+    source = next(point for point in curve if point.duration_s == suggested[1])
+    return FtpSuggestion(
+        ftp_w=suggested[0],
+        source_duration_s=suggested[1],
+        source_activity_id=source.activity_id,
+        source_power_w=source.power_w,
+    )
+
+
 async def power_profile(db: AsyncSession, athlete: Athlete, viewer: User, *, days: int) -> PowerProfile:
-    """Critical power / W′ and an FTP suggestion from the best power of the last
-    `days` days. The FTP suggestion is left out when it is within a couple of
-    percent of the FTP already in force."""
+    """Critical power / W′ from the best power of every ride of the last `days`
+    days, and two FTP suggestions: the regular FTP from the rides that weren't
+    indoors, the indoor FTP from the indoor ones. Each is left out when it is
+    within a couple of percent of the FTP it would replace (for the indoor one,
+    the regular FTP while no indoor FTP is set)."""
     now = datetime.now(timezone.utc)
-    curve = await best_power_curve(db, athlete, viewer, start=now - timedelta(days=days), end=None)
-    pairs = [(point.duration_s, point.power_w) for point in curve]
+    start = now - timedelta(days=days)
+    curve = await best_power_curve(db, athlete, viewer, start=start, end=None)
+    indoor_types = [ActivityType.INDOOR_CYCLING.value]
+    outdoor_types = [kind for kind in CYCLING_TYPE_VALUES if kind not in indoor_types]
+    outdoor_curve = await best_power_curve(db, athlete, viewer, start=start, end=None, types=outdoor_types)
+    indoor_curve = await best_power_curve(db, athlete, viewer, start=start, end=None, types=indoor_types)
 
-    fit = critical_power.fit_critical_power(pairs)
+    fit = critical_power.fit_critical_power([(point.duration_s, point.power_w) for point in curve])
     today = local_day(now, await athlete_timezone(db, athlete))
-    current = (await metrics_at(db, athlete.id, today))["ftp_w"]
-    current_w = float(current.value) if current is not None else None
-
-    suggestion = None
-    suggested = critical_power.suggest_ftp(pairs)
-    if suggested is not None and critical_power.worth_suggesting(suggested[0], current_w):
-        source = next(point for point in curve if point.duration_s == suggested[1])
-        suggestion = FtpSuggestion(
-            ftp_w=suggested[0],
-            source_duration_s=suggested[1],
-            source_activity_id=source.activity_id,
-            source_power_w=source.power_w,
-        )
+    values = await metrics_at(db, athlete.id, today)
+    current_w = float(values["ftp_w"].value) if values["ftp_w"] is not None else None
+    indoor_w = float(values["indoor_ftp_w"].value) if values["indoor_ftp_w"] is not None else None
     return PowerProfile(
         days=days,
         critical_power=CriticalPowerRead(
@@ -424,7 +450,9 @@ async def power_profile(db: AsyncSession, athlete: Athlete, viewer: User, *, day
         if fit
         else None,
         ftp_current_w=current_w,
-        ftp_suggestion=suggestion,
+        ftp_suggestion=_ftp_suggestion(outdoor_curve, current_w),
+        indoor_ftp_current_w=indoor_w,
+        indoor_ftp_suggestion=_ftp_suggestion(indoor_curve, indoor_w if indoor_w is not None else current_w),
     )
 
 
@@ -496,7 +524,7 @@ async def analyze_activity(db: AsyncSession, athlete: Athlete, activity: Activit
     day = local_day(activity.start_time, await athlete_timezone(db, athlete))
     rows = await _metric_rows(db, athlete.id)
     values = metrics_as_of(rows, day)
-    ftp = _ftp_on(rows, day)
+    ftp = _ftp_on(rows, day, indoor=is_indoor_ride(activity.activity_type))
     weight = float(values["weight_kg"].value) if values["weight_kg"] else None
     max_hr_value = _metric_on(rows, day, "max_hr")
     max_hr = int(max_hr_value) if max_hr_value else None

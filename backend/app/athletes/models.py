@@ -145,6 +145,8 @@ class AthleteMetric(UUIDPrimaryKeyMixin, TimestampMixin, Base):
     effective_date: Mapped[date] = mapped_column(Date)
     weight_kg: Mapped[float | None] = mapped_column(Float, nullable=True)
     ftp_w: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    # FTP on a trainer (indoor rides, trainer files); the regular FTP when unset.
+    indoor_ftp_w: Mapped[int | None] = mapped_column(Integer, nullable=True)
     max_hr: Mapped[int | None] = mapped_column(Integer, nullable=True)
     resting_hr: Mapped[int | None] = mapped_column(Integer, nullable=True)
     # Running: the pace held for about an hour, and the heart rate at it.

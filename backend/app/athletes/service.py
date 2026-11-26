@@ -7,7 +7,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.athletes.models import AthleteMetric
 
-METRIC_FIELDS = ("weight_kg", "ftp_w", "max_hr", "resting_hr", "threshold_pace_s_per_km", "lthr")
+METRIC_FIELDS = ("weight_kg", "ftp_w", "indoor_ftp_w", "max_hr", "resting_hr", "threshold_pace_s_per_km", "lthr")
 
 
 @dataclass(frozen=True)

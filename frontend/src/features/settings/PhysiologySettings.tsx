@@ -23,6 +23,7 @@ import { useCurrentMetrics, useDeleteMetric, useMetricsHistory, useRecordMetrics
 const LABEL_KEYS = {
   weight_kg: "physiology.weight",
   ftp_w: "physiology.ftp",
+  indoor_ftp_w: "physiology.indoorFtp",
   max_hr: "physiology.maxHr",
   resting_hr: "physiology.restingHr",
   threshold_pace_s_per_km: "physiology.thresholdPace",
@@ -32,6 +33,7 @@ const LABEL_KEYS = {
 const UNIT_KEYS = {
   weight_kg: "units.kg",
   ftp_w: "units.w",
+  indoor_ftp_w: "units.w",
   max_hr: "units.bpm",
   resting_hr: "units.bpm",
   threshold_pace_s_per_km: "units.perKm",
@@ -42,6 +44,7 @@ const UNIT_KEYS = {
 const INPUT_BOUNDS: Record<MetricField, { min: number; max: number; step: number }> = {
   weight_kg: { min: 20.1, max: 249.9, step: 0.1 },
   ftp_w: { min: 1, max: 2499, step: 1 },
+  indoor_ftp_w: { min: 1, max: 2499, step: 1 },
   max_hr: { min: 80, max: 250, step: 1 },
   resting_hr: { min: 20, max: 150, step: 1 },
   threshold_pace_s_per_km: { min: 120, max: 900, step: 1 },
@@ -54,6 +57,7 @@ const PACE_FIELD = "threshold_pace_s_per_km";
 const EMPTY_FORM: Record<MetricField, string> = {
   weight_kg: "",
   ftp_w: "",
+  indoor_ftp_w: "",
   max_hr: "",
   resting_hr: "",
   threshold_pace_s_per_km: "",
@@ -105,6 +109,7 @@ export function PhysiologySettings({ athleteId }: { athleteId: string }) {
 
   const weight = current.data?.weight_kg;
   const ftp = current.data?.ftp_w;
+  const indoorFtp = current.data?.indoor_ftp_w;
 
   const formatValue = (field: MetricField, value: number | null | undefined) =>
     field === "weight_kg" ? fmt.number(value, 1, 1) : field === PACE_FIELD ? paceText(value) : fmt.number(value, 0);
@@ -153,8 +158,9 @@ export function PhysiologySettings({ athleteId }: { athleteId: string }) {
         <div className="settings-tiles">
           {METRIC_FIELDS.map((field) => {
             const dated = current.data?.[field];
+            const watts = field === "ftp_w" ? ftp : field === "indoor_ftp_w" ? indoorFtp : null;
             const wkg =
-              field === "ftp_w" && ftp && weight ? t("physiology.wkgHint", { value: fmt.number(ftp.value / weight.value, 2, 2) }) : null;
+              watts && weight ? t("physiology.wkgHint", { value: fmt.number(watts.value / weight.value, 2, 2) }) : null;
             return (
               <StatTile
                 key={field}
@@ -167,6 +173,8 @@ export function PhysiologySettings({ athleteId }: { athleteId: string }) {
                       {wkg && <span className="settings-tiles__wkg">{wkg} · </span>}
                       {t("physiology.asOf", { date: fmt.date(dated.effective_date, "medium") })}
                     </>
+                  ) : field === "indoor_ftp_w" && ftp ? (
+                    t("physiology.indoorFtpFallback")
                   ) : (
                     t("physiology.notRecorded")
                   )
@@ -209,6 +217,7 @@ export function PhysiologySettings({ athleteId }: { athleteId: string }) {
                   type="number"
                   inputMode={field === "weight_kg" ? "decimal" : "numeric"}
                   {...INPUT_BOUNDS[field]}
+                  hint={field === "indoor_ftp_w" ? t("physiology.indoorFtpHint") : undefined}
                   suffix={tc(UNIT_KEYS[field])}
                   value={values[field]}
                   onChange={(e) => setValues((prev) => ({ ...prev, [field]: e.target.value }))}

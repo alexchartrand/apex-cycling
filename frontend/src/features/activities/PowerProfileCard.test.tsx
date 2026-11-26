@@ -72,6 +72,21 @@ describe("PowerProfileCard", () => {
     expect(localStorage.getItem("ftp-suggestion-dismissed:a1")).toBe("285");
   });
 
+  it("offers an indoor FTP from indoor rides and saves it as the indoor value", async () => {
+    current = {
+      ...profile,
+      ftp_suggestion: null,
+      indoor_ftp_suggestion: { ftp_w: 250.2, source_duration_s: 1200, source_activity_id: "act2", source_power_w: 263.4 },
+    };
+    renderCard();
+    await userEvent.click(await screen.findByRole("button", { name: /250/ }));
+    await waitFor(() => {
+      const post = fetchMock.mock.calls.find(([url, init]) => String(url).endsWith("/metrics") && init?.method === "POST");
+      expect(post).toBeDefined();
+      expect(JSON.parse(post![1].body)).toEqual({ effective_date: expect.any(String), indoor_ftp_w: 250 });
+    });
+  });
+
   it("says there is not enough data when no line can be fitted", async () => {
     current = { ...profile, critical_power: null, ftp_suggestion: null };
     renderCard();

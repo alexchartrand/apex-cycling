@@ -308,6 +308,11 @@ export default {
     update: "Set FTP to {{watts}} W",
     notNow: "Not now",
     updated: "FTP set to {{watts}} W",
+    indoorFtp: "Indoor FTP",
+    indoorSuggestNone: "Your indoor rides suggest an indoor FTP of about {{watts}} W. Until you set one, indoor rides use your FTP ({{current}} W).",
+    indoorSuggest: "Your indoor rides suggest an indoor FTP of about {{watts}} W (you have {{current}} W).",
+    indoorUpdate: "Set indoor FTP to {{watts}} W",
+    indoorUpdated: "Indoor FTP set to {{watts}} W",
   },
   fitness: {
     details: "Details",

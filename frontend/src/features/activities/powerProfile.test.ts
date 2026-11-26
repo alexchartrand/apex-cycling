@@ -1,5 +1,5 @@
 import { beforeEach, describe, expect, it } from "vitest";
-import { dismiss, fitIsTrustworthy, isDismissed, suggestedFtp, wPrimeKj } from "./powerProfile";
+import { currentFtp, dismiss, fitIsTrustworthy, isDismissed, suggestedFtp, wPrimeKj } from "./powerProfile";
 import type { PowerProfile } from "./types";
 
 const profile = (over: Partial<PowerProfile> = {}): PowerProfile => ({
@@ -25,6 +25,17 @@ describe("powerProfile", () => {
     expect(isDismissed("r1", 285)).toBe(true);
     expect(isDismissed("r1", 290)).toBe(false);
     expect(isDismissed("r2", 285)).toBe(false);
+  });
+
+  it("keeps the indoor suggestion apart, against the regular FTP until an indoor one is set", () => {
+    const indoor = { ftp_w: 250.4, source_duration_s: 1200, source_activity_id: "b", source_power_w: 263.6 };
+    expect(suggestedFtp(profile({ indoor_ftp_suggestion: indoor }), "indoor")).toBe(250);
+    expect(suggestedFtp(profile(), "indoor")).toBeNull();
+    expect(currentFtp(profile(), "indoor")).toBe(270);
+    expect(currentFtp(profile({ indoor_ftp_current_w: 255 }), "indoor")).toBe(255);
+    dismiss("r1", 250, "indoor");
+    expect(isDismissed("r1", 250, "indoor")).toBe(true);
+    expect(isDismissed("r1", 250)).toBe(false);
   });
 
   it("converts W′ to kilojoules", () => {

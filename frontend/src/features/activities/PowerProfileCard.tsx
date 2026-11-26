@@ -8,20 +8,27 @@ import { useFormat } from "../../i18n/useFormat";
 import { useCanEdit } from "../athletes/athleteScope";
 import { useCurrentMetrics, useRecordMetrics } from "../athletes/useAthlete";
 import { durationLabel } from "./format";
-import { dismiss, fitIsTrustworthy, isDismissed, PROFILE_DAYS, suggestedFtp, wPrimeKj } from "./powerProfile";
+import {
+  currentFtp,
+  dismiss,
+  fitIsTrustworthy,
+  ftpSuggestion,
+  isDismissed,
+  PROFILE_DAYS,
+  suggestedFtp,
+  wPrimeKj,
+  type FtpKind,
+} from "./powerProfile";
+import type { PowerProfile } from "./types";
 import { usePowerProfile } from "./useActivities";
 import { useQueryClient } from "@tanstack/react-query";
 
-/** Critical power and W′ from the recent best efforts, and the FTP they suggest. */
+/** Critical power and W′ from the recent best efforts, and the FTPs they suggest. */
 export function PowerProfileCard({ athleteId }: { athleteId: string }) {
   const { t } = useTranslation("activities");
   const fmt = useFormat();
-  const { toast } = useToast();
-  const queryClient = useQueryClient();
   const profile = usePowerProfile(athleteId, PROFILE_DAYS);
   const weight = useCurrentMetrics(athleteId).data?.weight_kg?.value ?? null;
-  const record = useRecordMetrics(athleteId);
-  const [, rerender] = useState(0);
   // Only the athlete's side changes their FTP.
   const canEdit = useCanEdit();
 
@@ -29,56 +36,14 @@ export function PowerProfileCard({ athleteId }: { athleteId: string }) {
   if (!profile.data) return null;
 
   const fit = profile.data.critical_power;
-  const watts = suggestedFtp(profile.data);
-  const showSuggestion = canEdit && watts != null && !isDismissed(athleteId, watts);
-
-  async function applySuggestion() {
-    if (watts == null) return;
-    try {
-      await record.mutateAsync({ effective_date: localIsoDate(), ftp_w: watts });
-      // The new FTP changes every ride's TSS and the load model.
-      for (const key of ["power-profile", "training-load", "activity-analysis", "activities"]) {
-        await queryClient.invalidateQueries({ queryKey: [key] });
-      }
-      toast({ title: t("profile.updated", { watts }), tone: "success" });
-    } catch (error) {
-      toast({ title: errorMessage(error), tone: "error" });
-    }
-  }
+  const indoorFtp = profile.data.indoor_ftp_current_w;
 
   return (
     <Card title={t("profile.title")} className="power-profile">
       <p className="ui-card__hint">{t("profile.description", { days: profile.data.days })}</p>
-      {showSuggestion && profile.data.ftp_suggestion && (
-        <div className="power-profile__suggestion" role="status">
-          <p>
-            {profile.data.ftp_current_w == null
-              ? t("profile.suggestNone", { watts })
-              : t("profile.suggest", { watts, current: fmt.number(profile.data.ftp_current_w, 0) })}{" "}
-            <span className="power-profile__basis">
-              {t("profile.basis", {
-                duration: durationLabel(profile.data.ftp_suggestion.source_duration_s),
-                power: fmt.number(profile.data.ftp_suggestion.source_power_w, 0),
-              })}
-            </span>
-          </p>
-          <div className="power-profile__actions">
-            <Button size="sm" onClick={applySuggestion} loading={record.isPending}>
-              {t("profile.update", { watts })}
-            </Button>
-            <Button
-              size="sm"
-              variant="ghost"
-              onClick={() => {
-                dismiss(athleteId, watts!);
-                rerender((n) => n + 1);
-              }}
-            >
-              {t("profile.notNow")}
-            </Button>
-          </div>
-        </div>
-      )}
+      {canEdit && (["ftp", "indoor"] as const).map((kind) => (
+        <FtpSuggestionPrompt key={kind} athleteId={athleteId} profile={profile.data} kind={kind} />
+      ))}
 
       {fit ? (
         <>
@@ -94,6 +59,9 @@ export function PowerProfileCard({ athleteId }: { athleteId: string }) {
             {profile.data.ftp_current_w != null && (
               <StatTile label={t("profile.ftp")} value={fmt.number(profile.data.ftp_current_w, 0)} unit="W" />
             )}
+            {indoorFtp != null && (
+              <StatTile label={t("profile.indoorFtp")} value={fmt.number(indoorFtp, 0)} unit="W" />
+            )}
           </div>
           <p className="ui-card__hint">
             {t("profile.fitNote", { points: fit.points, r2: fmt.number(fit.r_squared, 3, 3) })}
@@ -104,5 +72,71 @@ export function PowerProfileCard({ athleteId }: { athleteId: string }) {
         <p className="ui-card__hint">{t("profile.noFit")}</p>
       )}
     </Card>
+  );
+}
+
+/** "Your data suggests…" for one FTP (regular from outdoor rides, indoor from indoor ones). */
+function FtpSuggestionPrompt({ athleteId, profile, kind }: { athleteId: string; profile: PowerProfile; kind: FtpKind }) {
+  const { t } = useTranslation("activities");
+  const fmt = useFormat();
+  const { toast } = useToast();
+  const queryClient = useQueryClient();
+  const record = useRecordMetrics(athleteId);
+  const [, rerender] = useState(0);
+
+  const suggestion = ftpSuggestion(profile, kind);
+  const watts = suggestedFtp(profile, kind);
+  if (!suggestion || watts == null || isDismissed(athleteId, watts, kind)) return null;
+  const current = currentFtp(profile, kind);
+  const indoor = kind === "indoor";
+
+  async function applySuggestion() {
+    try {
+      await record.mutateAsync({ effective_date: localIsoDate(), [indoor ? "indoor_ftp_w" : "ftp_w"]: watts });
+      // The new FTP changes rides' TSS and the load model.
+      for (const key of ["power-profile", "training-load", "activity-analysis", "activities"]) {
+        await queryClient.invalidateQueries({ queryKey: [key] });
+      }
+      toast({ title: t(indoor ? "profile.indoorUpdated" : "profile.updated", { watts }), tone: "success" });
+    } catch (error) {
+      toast({ title: errorMessage(error), tone: "error" });
+    }
+  }
+
+  const text = indoor
+    ? profile.indoor_ftp_current_w != null
+      ? t("profile.indoorSuggest", { watts, current: fmt.number(current, 0) })
+      : t("profile.indoorSuggestNone", { watts, current: fmt.number(current, 0) })
+    : current == null
+      ? t("profile.suggestNone", { watts })
+      : t("profile.suggest", { watts, current: fmt.number(current, 0) });
+
+  return (
+    <div className="power-profile__suggestion" role="status">
+      <p>
+        {text}{" "}
+        <span className="power-profile__basis">
+          {t("profile.basis", {
+            duration: durationLabel(suggestion.source_duration_s),
+            power: fmt.number(suggestion.source_power_w, 0),
+          })}
+        </span>
+      </p>
+      <div className="power-profile__actions">
+        <Button size="sm" onClick={applySuggestion} loading={record.isPending}>
+          {t(indoor ? "profile.indoorUpdate" : "profile.update", { watts })}
+        </Button>
+        <Button
+          size="sm"
+          variant="ghost"
+          onClick={() => {
+            dismiss(athleteId, watts, kind);
+            rerender((n) => n + 1);
+          }}
+        >
+          {t("profile.notNow")}
+        </Button>
+      </div>
+    </div>
   );
 }

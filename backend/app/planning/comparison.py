@@ -13,7 +13,7 @@ from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.activities import streams
-from app.activities.metrics_service import _metric_rows, thresholds_on, visible_conditions
+from app.activities.metrics_service import _metric_rows, is_indoor_ride, thresholds_on, visible_conditions
 from app.activities.models import Activity, ActivityStream
 from app.analysis.metrics import resample_1hz
 from app.athletes.models import Athlete
@@ -187,7 +187,10 @@ async def compare_plan(db: AsyncSession, athlete: Athlete, viewer: User, plan: P
     stream = await db.get(ActivityStream, activity.id)
     if stream is None or not any(t is not None for s in steps for t in (s.power, s.cadence, s.pace, s.heart_rate)):
         return comparison
-    thresholds = thresholds_on(await _metric_rows(db, athlete.id), plan.planned_date)
+    # A ride on a trainer is held to the indoor FTP.
+    thresholds = thresholds_on(
+        await _metric_rows(db, athlete.id), plan.planned_date, indoor=is_indoor_ride(activity.activity_type)
+    )
     scored = await asyncio.to_thread(
         _score,
         steps,

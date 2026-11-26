@@ -1,6 +1,7 @@
 """The athlete's numbers a workout file is written with: the FTP in force on
 the day (a plan's date; today, in the athlete's time zone, for a library
-workout) and their best per event and start, which sets how long a track
+workout; the indoor FTP for the trainer files .zwo/.erg/.mrc, the regular
+one for a .fit, which a head unit may ride outdoors) and their best per event and start, which sets how long a track
 step lasts on a trainer. Sqorz records and manual results only, so Strava
 never enters. Without an athlete the exports fall back on % of FTP and the
 simulated times.
@@ -28,10 +29,21 @@ from app.workouts.schemas import WorkoutItem
 _ITEMS = TypeAdapter(list[WorkoutItem])
 
 
+# Files only a trainer (or trainer software) rides: they take the indoor FTP.
+TRAINER_FORMATS = frozenset({ExportFormat.ZWO, ExportFormat.ERG, ExportFormat.MRC})
+
+
 async def export_context(
-    db: AsyncSession, viewer: User, athlete: Athlete | None, day: date | None, sport: str | None = None
+    db: AsyncSession,
+    viewer: User,
+    athlete: Athlete | None,
+    day: date | None,
+    sport: str | None = None,
+    *,
+    indoor: bool = False,
 ) -> ExportContext:
-    """`day` None: today for the athlete. Cues are in the viewer's language."""
+    """`day` None: today for the athlete. `indoor`: the indoor FTP (see
+    `metrics_service._ftp_on`). Cues are in the viewer's language."""
     locale = language(viewer.locale)
     sport = sport or "cycling"
     if athlete is None:
@@ -45,7 +57,7 @@ async def export_context(
         for start in event.start_types
         if (entry := best_entry(board, event.key, start, None)) is not None
     }
-    thresholds = thresholds_on(await _metric_rows(db, athlete.id), day)
+    thresholds = thresholds_on(await _metric_rows(db, athlete.id), day, indoor=indoor)
     return ExportContext(
         ftp_w=thresholds.ftp_w,
         best_times_ms=best,
@@ -72,7 +84,7 @@ async def export_library_workout(
         description=workout.description,
         tags=workout.tags,
         items=workout.steps,
-        context=await export_context(db, viewer, athlete, None, workout.sport),
+        context=await export_context(db, viewer, athlete, None, workout.sport, indoor=fmt in TRAINER_FORMATS),
         created=datetime.now(timezone.utc),
     )
 
@@ -93,6 +105,8 @@ async def export_plan(
         description=plan.description,
         tags=[],
         items=_ITEMS.validate_python(plan.workout),
-        context=await export_context(db, viewer, athlete, plan.planned_date, plan.sport),
+        context=await export_context(
+            db, viewer, athlete, plan.planned_date, plan.sport, indoor=fmt in TRAINER_FORMATS
+        ),
         created=datetime.now(timezone.utc),
     )

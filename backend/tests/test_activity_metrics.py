@@ -121,6 +121,30 @@ async def test_tss_follows_the_ftp_in_force_on_the_day(client):
     assert await tss() is None
 
 
+async def test_an_indoor_ride_is_scored_on_the_indoor_ftp(client):
+    athlete_id = await _rider(client)
+    await client.post(f"/athletes/{athlete_id}/metrics", json={"effective_date": "2026-05-01", "ftp_w": 250})
+    (result,) = await _post_upload(client, athlete_id, _fit(power=250))
+    url = f"/athletes/{athlete_id}/activities/{result['activity']['id']}"
+    at_ftp = 599 / 3600 * 100
+
+    # No indoor FTP yet: an indoor ride falls back on the regular one.
+    indoor = (await client.patch(url, json={"activity_type": "indoor_cycling"})).json()
+    assert indoor["tss"] == pytest.approx(at_ftp, rel=1e-3)
+
+    await client.post(f"/athletes/{athlete_id}/metrics", json={"effective_date": "2026-05-01", "indoor_ftp_w": 200})
+    assert (await client.get(url)).json()["tss"] == pytest.approx(at_ftp * (250 / 200) ** 2, rel=1e-3)
+    analysis = (await client.get(f"{url}/analysis")).json()
+    assert analysis["ftp_w"] == 200 and analysis["intensity_factor"] == pytest.approx(250 / 200, rel=1e-3)
+    current = (await client.get(f"/athletes/{athlete_id}/metrics/current")).json()
+    assert current["indoor_ftp_w"]["value"] == 200 and current["ftp_w"]["value"] == 250
+
+    # The same ride outdoors is back on the regular FTP.
+    outdoor = (await client.patch(url, json={"activity_type": "cycling"})).json()
+    assert outdoor["tss"] == pytest.approx(at_ftp, rel=1e-3)
+    assert (await client.get(f"{url}/analysis")).json()["ftp_w"] == 250
+
+
 async def test_the_ride_lands_on_the_clubs_local_day():
     ride = datetime(2026, 6, 2, 1, 30, tzinfo=timezone.utc)  # 21:30 on June 1 in Montreal
     assert metrics_service.local_day(ride, ZoneInfo("America/Montreal")) == date(2026, 6, 1)

@@ -25,7 +25,7 @@ export interface AthleteUpdate {
   sports?: string[] | null;
 }
 
-export const METRIC_FIELDS = ["weight_kg", "ftp_w", "max_hr", "resting_hr", "threshold_pace_s_per_km", "lthr"] as const;
+export const METRIC_FIELDS = ["weight_kg", "ftp_w", "indoor_ftp_w", "max_hr", "resting_hr", "threshold_pace_s_per_km", "lthr"] as const;
 export type MetricField = (typeof METRIC_FIELDS)[number];
 
 /** One dated measurement; any subset of the values may be recorded. */

@@ -89,3 +89,30 @@ async def test_power_profile_suggests_an_ftp_until_the_athlete_has_one(client):
     # A window that predates the ride sees no power at all.
     assert (await client.get(f"/athletes/{athlete_id}/power-profile?days=14")).status_code == 200
     assert (await client.get(f"/athletes/{athlete_id}/power-profile?days=3")).status_code == 422
+
+
+async def test_the_indoor_ftp_is_suggested_from_indoor_rides(client):
+    await _signup(client, "rider@example.com")
+    athlete_id = (await client.get("/athletes/me")).json()["id"]
+    url = f"/athletes/{athlete_id}"
+
+    def ride(days_ago: int, watts: int) -> bytes:
+        start = datetime.now(timezone.utc) - timedelta(days=days_ago)
+        return build_fit(start, [{"t": t, "power": watts, "speed": 10.0, "distance": 10.0 * t} for t in range(1500)])
+
+    files = [("files", ("out.fit", ride(10, 300), "application/octet-stream")), ("files", ("in.fit", ride(5, 260), "application/octet-stream"))]  # fmt: skip
+    created = (await client.post(f"{url}/activities/upload", files=files)).json()
+    indoor_id = created[1]["activity"]["id"]
+    await client.patch(f"{url}/activities/{indoor_id}", json={"activity_type": "indoor_cycling"})
+    await client.post(f"{url}/metrics", json={"effective_date": "2026-01-01", "ftp_w": 285})
+
+    profile = (await client.get(f"{url}/power-profile")).json()
+    # The outdoor ride agrees with the FTP; the indoor one says 247 W on the trainer.
+    assert profile["ftp_suggestion"] is None
+    assert profile["indoor_ftp_current_w"] is None
+    assert profile["indoor_ftp_suggestion"]["ftp_w"] == pytest.approx(247)
+    assert profile["indoor_ftp_suggestion"]["source_activity_id"] == indoor_id
+
+    await client.post(f"{url}/metrics", json={"effective_date": "2026-01-01", "indoor_ftp_w": 248})
+    profile = (await client.get(f"{url}/power-profile")).json()
+    assert profile["indoor_ftp_current_w"] == 248 and profile["indoor_ftp_suggestion"] is None
