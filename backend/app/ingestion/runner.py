@@ -15,6 +15,7 @@ from app.ingestion.jobs import (
     push_intervals_plans,
 )
 from app.coach_ai.jobs import run_ai_coach_round
+from app.auth.sessions import purge_expired
 from app.notifications.service import deliver_pending
 from app.ops.heartbeat import record_beat, touch_heartbeat_file
 
@@ -96,6 +97,14 @@ async def ai_coach() -> None:
         logger.exception("AI coach round failed")
 
 
+async def purge_refresh_tokens() -> None:
+    try:
+        async with AsyncSessionLocal() as db:
+            await purge_expired(db)
+    except Exception:
+        logger.exception("Purging expired refresh tokens failed")
+
+
 async def main() -> None:
     configure_logging()
     settings = get_settings()
@@ -129,6 +138,7 @@ async def main() -> None:
     scheduler.add_job(push_plans, "interval", seconds=60, max_instances=1, coalesce=True)
     # Weekly reports at each athlete's chosen hour, and missed-session replans.
     scheduler.add_job(ai_coach, "interval", minutes=15, max_instances=1, coalesce=True)
+    scheduler.add_job(purge_refresh_tokens, "interval", hours=24, max_instances=1, coalesce=True)
     scheduler.add_job(beat, "interval", seconds=60)
     scheduler.start()
     logger.info(

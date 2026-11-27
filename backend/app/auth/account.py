@@ -23,7 +23,7 @@ from app.activities.models import Activity, ActivityBestEffort, ActivityPowerCur
 from app.activities.storage import delete_originals_after_commit
 from app.aero.models import AeroTest
 from app.athletes.models import Athlete, AthleteClub, AthleteLift, AthleteMetric, CoachAthlete
-from app.auth.models import PasswordResetToken, User
+from app.auth.models import PasswordResetToken, RefreshToken, User
 from app.clubs.models import ClubInvite, ClubMembership
 from app.coach_ai.models import (
     AiCoachAccess,
@@ -486,6 +486,7 @@ async def delete_account(db: AsyncSession, user: User) -> None:
     await db.execute(delete(NotificationPreference).where(NotificationPreference.user_id == user.id))
     await db.execute(delete(PushSubscription).where(PushSubscription.user_id == user.id))
     await db.execute(delete(PasswordResetToken).where(PasswordResetToken.user_id == user.id))
+    await db.execute(delete(RefreshToken).where(RefreshToken.user_id == user.id))
     await db.execute(
         update(PasswordResetToken)
         .where(PasswordResetToken.created_by_user_id == user.id)

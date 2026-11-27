@@ -23,6 +23,7 @@ from app.auth.schemas import (
     SignupRequest,
     UserRead,
 )
+from app.auth.sessions import consume, issue_refresh_token, revoke_all_for_user, revoke_family
 from app.auth.service import (
     create_reset_token,
     find_valid_reset_token,
@@ -42,7 +43,6 @@ from app.core.security import (
     InvalidTokenError,
     TokenType,
     create_access_token,
-    create_refresh_token,
     decode_token,
     hash_password,
     issued_before_credentials_change,
@@ -54,9 +54,18 @@ router = APIRouter(prefix="/auth", tags=["auth"])
 settings = get_settings()
 
 
-def _set_auth_cookies(response: Response, user_id, remember_me: bool = True) -> None:
+async def _set_auth_cookies(
+    response: Response,
+    db: AsyncSession,
+    user_id,
+    remember_me: bool = True,
+    family_id: uuid.UUID | None = None,
+) -> None:
+    """Issues a new access + refresh pair and commits the refresh token's
+    row. `family_id` continues a rotation chain; None starts a new one."""
     access_token = create_access_token(user_id)
-    refresh_token = create_refresh_token(user_id, remember_me=remember_me)
+    refresh_token = await issue_refresh_token(db, user_id, remember_me, family_id=family_id)
+    await db.commit()
     response.set_cookie(
         ACCESS_COOKIE_NAME,
         access_token,
@@ -106,7 +115,7 @@ async def signup(
     await db.commit()
     await db.refresh(user)
 
-    _set_auth_cookies(response, user.id)
+    await _set_auth_cookies(response, db, user.id)
     return user
 
 
@@ -126,7 +135,7 @@ async def login(
     if not user.is_active:
         raise HTTPException(status.HTTP_401_UNAUTHORIZED, "Account is inactive")
 
-    _set_auth_cookies(response, user.id, remember_me=payload.remember_me)
+    await _set_auth_cookies(response, db, user.id, remember_me=payload.remember_me)
     return user
 
 
@@ -150,7 +159,15 @@ async def refresh(
     if issued_before_credentials_change(claims.issued_at, user.credentials_changed_at):
         raise HTTPException(status.HTTP_401_UNAUTHORIZED, "Session ended by a password change")
 
-    _set_auth_cookies(response, user.id, remember_me=claims.remember_me)
+    rotation = await consume(db, claims)
+    if not rotation.ok:
+        await db.commit()  # keeps a replay's family revocation
+        raise HTTPException(
+            status.HTTP_401_UNAUTHORIZED,
+            "Refresh token reused; session revoked" if rotation.replay else "Invalid or expired refresh token",
+        )
+
+    await _set_auth_cookies(response, db, user.id, remember_me=claims.remember_me, family_id=claims.family_id)
     return user
 
 
@@ -160,7 +177,21 @@ def _clear_auth_cookies(response: Response) -> None:
 
 
 @router.post("/logout", status_code=status.HTTP_204_NO_CONTENT)
-async def logout(response: Response) -> None:
+async def logout(
+    response: Response,
+    tt_refresh: str | None = Cookie(default=None, alias=REFRESH_COOKIE_NAME),
+    db: AsyncSession = Depends(get_db),
+) -> None:
+    """Revokes this device's refresh-token family, so a copy of the cookie
+    stops working too (the access token still runs out its 15 minutes)."""
+    if tt_refresh is not None:
+        try:
+            claims = decode_token(tt_refresh, TokenType.REFRESH)
+        except InvalidTokenError:
+            claims = None
+        if claims is not None and claims.family_id is not None:
+            await revoke_family(db, claims.family_id)
+            await db.commit()
     _clear_auth_cookies(response)
 
 
@@ -207,10 +238,11 @@ async def change_password(
     if not verify_password(payload.current_password, current_user.hashed_password):
         raise HTTPException(status.HTTP_400_BAD_REQUEST, "Current password is incorrect")
     set_password(current_user, payload.new_password)
+    await revoke_all_for_user(db, current_user.id)
     await db.commit()
     await db.refresh(current_user)
     # Every other session is now signed out; this one gets fresh cookies.
-    _set_auth_cookies(response, current_user.id, remember_me=_remember_me_from_cookie(tt_refresh))
+    await _set_auth_cookies(response, db, current_user.id, remember_me=_remember_me_from_cookie(tt_refresh))
     return current_user
 
 
@@ -261,9 +293,10 @@ async def confirm_password_reset(
         raise HTTPException(status.HTTP_400_BAD_REQUEST, "This reset link is invalid or has expired")
     row.used_at = datetime.now(timezone.utc)
     set_password(user, payload.new_password)
+    await revoke_all_for_user(db, user.id)
     await db.commit()
     await db.refresh(user)
-    _set_auth_cookies(response, user.id, remember_me=False)
+    await _set_auth_cookies(response, db, user.id, remember_me=False)
     return user
 
 

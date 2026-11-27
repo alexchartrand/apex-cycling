@@ -58,17 +58,29 @@ def create_access_token(user_id: uuid.UUID) -> str:
     return _create_token(user_id, TokenType.ACCESS, timedelta(minutes=settings.access_token_expire_minutes))
 
 
-def create_refresh_token(user_id: uuid.UUID, remember_me: bool = True) -> str:
-    """`remember_me=False` mints a short-lived refresh token (session-only
+def refresh_token_lifetime(remember_me: bool) -> timedelta:
+    """`remember_me=False` gives a short-lived refresh token (session-only
     cookie on top, set by the router) so an unchecked login doesn't linger
-    for the full remembered-session lifetime.
-    """
-    expires_delta = (
+    for the full remembered-session lifetime."""
+    return (
         timedelta(days=settings.refresh_token_expire_days)
         if remember_me
         else timedelta(hours=settings.refresh_token_expire_hours_default)
     )
-    return _create_token(user_id, TokenType.REFRESH, expires_delta, extra_claims={"remember": remember_me})
+
+
+def create_refresh_token(
+    user_id: uuid.UUID, token_id: uuid.UUID, family_id: uuid.UUID, remember_me: bool = True
+) -> str:
+    """`token_id` (`jti`) is the `RefreshToken` row that makes this token
+    usable once; `family_id` (`fam`) groups every token rotated from one
+    login, so a replay can revoke the whole chain (`app/auth/sessions.py`)."""
+    return _create_token(
+        user_id,
+        TokenType.REFRESH,
+        refresh_token_lifetime(remember_me),
+        extra_claims={"remember": remember_me, "jti": str(token_id), "fam": str(family_id)},
+    )
 
 
 class InvalidTokenError(Exception):
@@ -91,6 +103,9 @@ class TokenClaims:
     user_id: uuid.UUID
     issued_at: datetime
     remember_me: bool
+    # Refresh tokens only; None on a token minted before rotation existed.
+    token_id: uuid.UUID | None = None
+    family_id: uuid.UUID | None = None
 
 
 def decode_token(token: str, expected_type: TokenType) -> TokenClaims:
@@ -103,6 +118,8 @@ def decode_token(token: str, expected_type: TokenType) -> TokenClaims:
             user_id=uuid.UUID(payload["sub"]),
             issued_at=datetime.fromtimestamp(payload["iat"], timezone.utc),
             remember_me=bool(payload.get("remember", True)),
+            token_id=uuid.UUID(payload["jti"]) if "jti" in payload else None,
+            family_id=uuid.UUID(payload["fam"]) if "fam" in payload else None,
         )
     except (KeyError, ValueError, TypeError) as exc:
         raise InvalidTokenError("missing/invalid claims") from exc
