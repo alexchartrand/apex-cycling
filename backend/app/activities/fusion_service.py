@@ -17,7 +17,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import selectinload
 
 from app.activities import streams
-from app.activities.kinds import CYCLING_TYPE_VALUES, refresh_type
+from app.activities.kinds import CYCLING_TYPE_VALUES, ActivityType, may_auto_link_session, refresh_type
 from app.activities.metrics_service import visible_conditions
 from app.activities.models import Activity, ActivityStream
 from app.activities.schemas import SessionSuggestion
@@ -112,7 +112,7 @@ async def auto_link_activity(db: AsyncSession, activity: Activity) -> bool:
     Doesn't commit."""
     if activity.session_link_manual or activity.training_event_id is not None:
         return False
-    if activity.activity_type not in CYCLING_TYPE_VALUES:  # a gym session isn't on the track
+    if not may_auto_link_session(activity):  # a run or a gym session isn't on the track
         return False
     event_id = _match(activity, await session_windows(db, activity.athlete_id))
     if event_id is None:
@@ -135,7 +135,9 @@ async def sync_session_links(db: AsyncSession, athlete_ids: Collection[uuid.UUID
             select(Activity).where(
                 Activity.athlete_id == athlete_id,
                 Activity.session_link_manual.is_(False),
-                Activity.activity_type.in_(CYCLING_TYPE_VALUES),
+                # `may_auto_link_session` as a query
+                (Activity.activity_type == ActivityType.TRACK_CYCLING.value)
+                | (Activity.activity_type_manual.is_(False) & Activity.activity_type.in_(CYCLING_TYPE_VALUES)),
                 (Activity.training_event_id.is_(None)) | (Activity.start_time >= recent),
             )
         )

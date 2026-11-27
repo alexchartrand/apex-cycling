@@ -174,6 +174,20 @@ def detected_type(activity) -> ActivityType:
     return classify(activity.sport)
 
 
+def may_link_session(activity) -> bool:
+    """Only a track ride can be linked to a sqorz session by hand."""
+    return activity.activity_type == ActivityType.TRACK_CYCLING.value
+
+
+def may_auto_link_session(activity) -> bool:
+    """Auto-linking also takes a ride whose type the athlete didn't choose
+    (head units mostly record the track as plain cycling): the link makes it
+    track cycling. A type chosen by hand is never overridden."""
+    if activity.activity_type_manual:
+        return may_link_session(activity)
+    return activity.activity_type in CYCLING_TYPE_VALUES
+
+
 def refresh_type(activity) -> None:
     """Re-derives the type unless the athlete chose it."""
     if not activity.activity_type_manual:

@@ -150,6 +150,11 @@ export function typeFeatures(type: ActivityType): TypeFeatures {
   return TYPE_FEATURES[type] ?? TYPE_FEATURES.other; // a type newer than this build
 }
 
+/** Only a track ride can be linked to a sqorz session (the backend refuses the rest). */
+export function linksToSession(type: ActivityType): boolean {
+  return type === "track_cycling";
+}
+
 export function typeIcon(type: ActivityType): LucideIcon {
   return ICONS[type] ?? ActivityIcon; // a type newer than this build
 }

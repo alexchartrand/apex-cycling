@@ -198,6 +198,11 @@ async def test_unlinking_sticks_and_relinking_is_manual(client, db_session):
     await _ingest(db_session)  # auto-linking runs again and leaves it alone
     assert (await client.get(f"/athletes/{athlete_id}/activities/{activity['id']}")).json()["external_event_id"] is None
 
+    # Unlinked, it is the file's plain cycling again: only a track ride is linked by hand.
+    assert unlinked["activity_type"] == "cycling"
+    assert (await client.put(url, json={"external_event_id": "evt-f"})).status_code == 422
+    await client.patch(f"/athletes/{athlete_id}/activities/{activity['id']}", json={"activity_type": "track_cycling"})
+
     relinked = (await client.put(url, json={"external_event_id": "evt-f", "clock_offset_s": 5.5})).json()
     assert relinked["external_event_id"] == "evt-f" and relinked["clock_offset_s"] == 5.5
     assert relinked["session_link_manual"] is True
@@ -213,13 +218,29 @@ async def test_a_linked_recording_is_track_cycling_until_unlinked(client, db_ses
 
     url = f"/athletes/{athlete_id}/activities/{activity['id']}"
     assert (await client.delete(f"{url}/session")).json()["activity_type"] == "cycling"  # back to the file's sport
-    # A type the athlete chose survives linking.
+    # Another type chosen by hand can't be linked.
     await client.patch(url, json={"activity_type": "indoor_cycling"})
+    assert (await client.put(f"{url}/session", json={"external_event_id": "evt-f"})).status_code == 422
+    await client.patch(url, json={"activity_type": "track_cycling"})
     relinked = (await client.put(f"{url}/session", json={"external_event_id": "evt-f"})).json()
-    assert (relinked["activity_type"], relinked["activity_type_manual"]) == ("indoor_cycling", True)
+    assert (relinked["activity_type"], relinked["activity_type_manual"]) == ("track_cycling", True)
     # Null goes back to the detected type: track, since it is linked.
     reset = (await client.patch(url, json={"activity_type": None})).json()
     assert (reset["activity_type"], reset["activity_type_manual"]) == ("track_cycling", False)
+    # Choosing another type takes it off the session, and auto-linking leaves it alone.
+    road = (await client.patch(url, json={"activity_type": "cycling"})).json()
+    assert road["external_event_id"] is None and road["activity_type"] == "cycling"
+    await _ingest(db_session)
+    assert (await client.get(url)).json()["external_event_id"] is None
+
+
+async def test_a_ride_typed_by_hand_as_road_is_not_auto_linked(client, db_session):
+    athlete_id = await _athlete_with_session(client, db_session, with_session=False)
+    activity = await _upload(client, athlete_id, _recording())
+    url = f"/athletes/{athlete_id}/activities/{activity['id']}"
+    await client.patch(url, json={"activity_type": "cycling"})
+    await _ingest(db_session)  # the session arrives, but the athlete said it was a road ride
+    assert (await client.get(url)).json()["external_event_id"] is None
 
 
 async def test_a_gym_session_is_never_linked_to_a_track_session(client, db_session):

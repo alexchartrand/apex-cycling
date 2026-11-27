@@ -5,7 +5,7 @@ import { GearPicker } from "../equipment/GearPicker";
 import type { Bike } from "../equipment/types";
 import { useBikes } from "../equipment/useEquipment";
 import { ActivityNotes } from "./ActivityNotes";
-import { typeFeatures } from "./activityTypes";
+import { linksToSession, typeFeatures } from "./activityTypes";
 import { ActivityStats } from "./ActivityStats";
 import { CurveChart } from "./CurveChart";
 import { compareCurves } from "./powerCurve";
@@ -112,7 +112,10 @@ export function RecordingView({
       )}
 
       <div className="recording-view__side">
-        <SessionLinkPanel athleteId={athleteId} activity={activity} canEdit={canEdit} />
+        {/* Still shown on an older link of another type, so it can be undone. */}
+        {(linksToSession(activity.activity_type) || activity.external_event_id !== null) && (
+          <SessionLinkPanel athleteId={athleteId} activity={activity} canEdit={canEdit} />
+        )}
         {canEdit && <ActivityNotes key={`${activity.id}-${activity.rpe}-${activity.notes}`} athleteId={athleteId} activity={activity} />}
       </div>
     </div>

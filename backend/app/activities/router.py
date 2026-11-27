@@ -6,7 +6,7 @@ from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.activities import downsample, fusion_service, metrics_service, service, streams
-from app.activities.kinds import CYCLING_TYPE_VALUES, ActivityType, refresh_type
+from app.activities.kinds import CYCLING_TYPE_VALUES, ActivityType, may_link_session, refresh_type
 from app.activities.models import Activity, ActivitySource, ActivityStream
 from app.activities.parsers import ActivityParseError
 from app.activities.schemas import (
@@ -161,6 +161,8 @@ async def update_activity(
         if payload.activity_type is not None:
             activity.activity_type = payload.activity_type.value
         refresh_type(activity)
+        if activity.training_event_id is not None and not may_link_session(activity):
+            fusion_service.unlink(activity)  # only a track ride stays on a sqorz session
     if payload.model_fields_set & {"activity_type", "rpe"}:
         # A run is scored by pace, a ride by power, a rated gym session by its RPE.
         await metrics_service.rescore(db, activity)
@@ -258,6 +260,8 @@ async def link_session(
     )
     if event is None:
         raise HTTPException(status.HTTP_404_NOT_FOUND, "Session not found")
+    if not may_link_session(activity):
+        raise HTTPException(status.HTTP_422_UNPROCESSABLE_CONTENT, "Only a track cycling activity can be linked to a session")
     await fusion_service.set_manual_link(db, activity, event, payload.clock_offset_s)
     await db.commit()
     return (await _reads(db, [activity]))[0]
