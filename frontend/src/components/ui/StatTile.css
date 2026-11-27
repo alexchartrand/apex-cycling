@@ -68,8 +68,15 @@
   letter-spacing: 0.01em;
 }
 
+/* The hero number shrinks with its tile so a long value ("4:49.542") never
+   spills out of a narrow grid column. Large tiles only sit in grids, whose
+   columns size them, so containing their inline size is safe. */
+.stat-tile--lg {
+  container-type: inline-size;
+}
+
 .stat-tile--lg .stat-tile__number {
-  font-size: var(--text-5xl);
+  font-size: min(var(--text-5xl), 24cqi);
 }
 
 .stat-tile__unit {
