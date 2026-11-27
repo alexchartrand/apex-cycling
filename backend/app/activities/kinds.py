@@ -26,6 +26,12 @@ class ActivityType(str, enum.Enum):
     TRAIL_RUNNING = "trail_running"
     TREADMILL = "treadmill"
     STRENGTH = "strength"
+    SWIMMING = "swimming"
+    HIKING = "hiking"
+    SKIING = "skiing"
+    ROWING = "rowing"
+    CLIMBING = "climbing"
+    MOUNTAINEERING = "mountaineering"
     OTHER = "other"
 
 
@@ -86,6 +92,36 @@ _NAMES: dict[str, ActivityType] = {
     "weighttraining": ActivityType.STRENGTH,
     "crossfit": ActivityType.STRENGTH,
     "workout": ActivityType.STRENGTH,
+    # The other sports: FIT sport / sub_sport names first, then Intervals.icu / Strava types.
+    "swimming": ActivityType.SWIMMING,
+    "lapswimming": ActivityType.SWIMMING,
+    "openwater": ActivityType.SWIMMING,
+    "swim": ActivityType.SWIMMING,
+    "openwaterswim": ActivityType.SWIMMING,
+    "walking": ActivityType.HIKING,
+    "hiking": ActivityType.HIKING,
+    "walk": ActivityType.HIKING,
+    "hike": ActivityType.HIKING,
+    "snowshoe": ActivityType.HIKING,
+    "snowshoeing": ActivityType.HIKING,
+    "crosscountryskiing": ActivityType.SKIING,
+    "alpineskiing": ActivityType.SKIING,
+    "backcountryskiing": ActivityType.SKIING,
+    "nordicski": ActivityType.SKIING,
+    "alpineski": ActivityType.SKIING,
+    "backcountryski": ActivityType.SKIING,
+    "rollerski": ActivityType.SKIING,
+    "rowing": ActivityType.ROWING,
+    "indoorrowing": ActivityType.ROWING,
+    "paddling": ActivityType.ROWING,
+    "kayaking": ActivityType.ROWING,
+    "virtualrow": ActivityType.ROWING,
+    "canoeing": ActivityType.ROWING,
+    "rockclimbing": ActivityType.CLIMBING,
+    "bouldering": ActivityType.CLIMBING,
+    "indoorclimbing": ActivityType.CLIMBING,
+    "climbing": ActivityType.CLIMBING,
+    "mountaineering": ActivityType.MOUNTAINEERING,
 }
 
 # Names that make an activity a run. Within a run, the sub-sport picks the kind
@@ -119,6 +155,13 @@ _SPECIFICITY = {
     ActivityType.RUNNING: 1,
     ActivityType.TRAIL_RUNNING: 3,
     ActivityType.TREADMILL: 3,
+    # Above strength, so a rowing machine (FIT "fitness_equipment" + "indoor_rowing") is rowing.
+    ActivityType.SWIMMING: 3,
+    ActivityType.HIKING: 3,
+    ActivityType.SKIING: 3,
+    ActivityType.ROWING: 3,
+    ActivityType.CLIMBING: 3,
+    ActivityType.MOUNTAINEERING: 3,
 }
 
 

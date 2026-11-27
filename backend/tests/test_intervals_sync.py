@@ -1,3 +1,4 @@
+import dataclasses
 import uuid
 from contextlib import asynccontextmanager
 from datetime import date, datetime, timezone
@@ -160,28 +161,27 @@ async def test_a_second_sync_does_not_download_again(client, intervals):
 # --- what gets imported ------------------------------------------------------------------
 
 
-async def test_only_rides_runs_and_gym_sessions_with_data_are_imported(client, intervals):
+async def test_every_type_is_imported_but_strava_and_noted_ones(client, intervals):
     athlete_id = await _rider(client)
     intervals.activities = [
         _remote("ride", day=1),
         _remote("virtual", type="VirtualRide", day=2),
         _remote("run", type="Run", day=3),
         _remote("gym", type="WeightTraining", day=7),
+        _remote("swim", type="Swim", day=8),
+        _remote("hike", type="Hike", day=9),
+        _remote("yoga", type="Yoga", day=10),
         _remote("strava", source="STRAVA", note=True, day=4),
         _remote("noted", note=True, day=5),
-        _remote("nofile", day=6),
     ]
-    intervals.files = {"ride": _fit(1), "virtual": _fit(2), "run": _fit(3), "strava": _fit(4), "noted": _fit(5), "gym": _fit(7)}
+    intervals.files = {
+        "ride": _fit(1), "virtual": _fit(2), "run": _fit(3), "strava": _fit(4), "noted": _fit(5), "gym": _fit(7),
+        "swim": _fit(8), "hike": _fit(9), "yoga": _fit(10),
+    }
 
     await _connect(client, athlete_id)
 
-    assert sorted(a["start_time"][:10] for a in await _activities(client, athlete_id)) == [
-        "2026-06-01",
-        "2026-06-02",
-        "2026-06-03",
-        "2026-06-07",
-    ]
-    assert set(intervals.downloads) == {"ride", "virtual", "run", "gym", "nofile"}  # no point asking for Strava
+    assert set(intervals.downloads) == {"ride", "virtual", "run", "gym", "swim", "hike", "yoga"}  # no point asking for Strava
     # Intervals.icu's type says more than the files (all plain "cycling" here).
     types = {a["start_time"][:10]: a["activity_type"] for a in await _activities(client, athlete_id)}
     assert types == {
@@ -189,7 +189,28 @@ async def test_only_rides_runs_and_gym_sessions_with_data_are_imported(client, i
         "2026-06-02": "indoor_cycling",
         "2026-06-03": "running",
         "2026-06-07": "strength",
+        "2026-06-08": "swimming",
+        "2026-06-09": "hiking",
+        "2026-06-10": "cycling",  # an unknown type ("Yoga") leaves it to the file
     }
+
+
+async def test_any_activity_without_a_file_is_kept_from_its_summary_and_scored(client, intervals):
+    athlete_id = await _rider(client)
+    await client.post(f"/athletes/{athlete_id}/metrics", json={"effective_date": "2026-01-01", "lthr": 170, "resting_hr": 50})
+    intervals.activities = [
+        dataclasses.replace(_gym("r1", 3), type="Ride", name="Commute", rpe=None, avg_heart_rate=170.0),
+        dataclasses.replace(_gym("s1", 4), type="Swim", name="Pool", rpe=None, avg_heart_rate=170.0),
+        _remote("bare", type="Ride", day=6),  # says neither when nor how long: fails alone
+    ]
+
+    await _connect(client, athlete_id)
+
+    by_name = {a["name"]: a for a in await _activities(client, athlete_id)}
+    assert set(by_name) == {"Commute", "Pool"}
+    assert (by_name["Commute"]["activity_type"], by_name["Pool"]["activity_type"]) == ("cycling", "swimming")
+    # 3000 s moving at LTHR
+    assert by_name["Pool"]["tss"] == pytest.approx(3000 / 3600 * 100, rel=1e-2)
 
 
 def _gym(id: str, day: int, **fields):
@@ -227,6 +248,17 @@ async def test_a_gym_session_without_a_file_is_kept_from_its_summary(client, int
     assert (await client.get(f"/athletes/{athlete_id}/activities/{gym['id']}/streams")).status_code == 404
     load = (await client.get(f"/athletes/{athlete_id}/training-load")).json()
     assert load["unrated_activities"] == 0 and any(day["tss"] > 0 for day in load["days"])
+
+
+async def test_a_generic_workout_counts_as_a_gym_session(client, intervals):
+    # Intervals.icu's "Workout" ("Entraînement" in French), like "WeightTraining".
+    athlete_id = await _rider(client)
+    intervals.activities = [dataclasses.replace(_gym("w1", 4), type="Workout")]
+
+    await _connect(client, athlete_id)
+
+    (gym,) = await _activities(client, athlete_id)
+    assert (gym["sport"], gym["activity_type"]) == ("Workout", "strength")
 
 
 async def test_a_gym_file_with_no_samples_falls_back_to_the_summary(client, intervals):

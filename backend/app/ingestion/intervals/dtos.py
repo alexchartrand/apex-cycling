@@ -32,23 +32,6 @@ class RemoteActivity:
     description: str | None = None
 
     @property
-    def is_ride(self) -> bool:
-        return "ride" in (self.type or "").lower() or (self.type or "").lower() == "cycling"
-
-    @property
-    def is_gym(self) -> bool:
-        return (self.type or "").lower() == "weighttraining"
-
-    @property
-    def is_run(self) -> bool:
-        return "run" in (self.type or "").lower()
-
-    @property
-    def is_wanted(self) -> bool:
-        """Rides, runs and gym sessions are what ApexCycling keeps."""
-        return self.is_ride or self.is_run or self.is_gym
-
-    @property
     def is_strava(self) -> bool:
         return (self.source or "").upper() == "STRAVA"
 

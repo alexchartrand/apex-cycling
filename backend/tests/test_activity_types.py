@@ -38,6 +38,22 @@ from tests.fit_builder import build_fit
         (("VirtualRun",), ActivityType.TREADMILL),
         (("Running",), ActivityType.RUNNING),  # TCX
         (("running", "Run"), ActivityType.RUNNING),
+        (("Swim",), ActivityType.SWIMMING),
+        (("swimming", "lap_swimming"), ActivityType.SWIMMING),
+        (("OpenWaterSwim",), ActivityType.SWIMMING),
+        (("Walk",), ActivityType.HIKING),
+        (("hiking",), ActivityType.HIKING),
+        (("NordicSki",), ActivityType.SKIING),
+        (("cross_country_skiing",), ActivityType.SKIING),
+        (("RollerSki",), ActivityType.SKIING),
+        (("Rowing",), ActivityType.ROWING),
+        (("fitness_equipment", "indoor_rowing"), ActivityType.ROWING),  # a rowing machine isn't the gym
+        (("Kayaking",), ActivityType.ROWING),
+        (("RockClimbing",), ActivityType.CLIMBING),
+        (("rock_climbing", "bouldering"), ActivityType.CLIMBING),
+        (("mountaineering",), ActivityType.MOUNTAINEERING),
+        (("Yoga",), ActivityType.OTHER),
+        (("Workout",), ActivityType.STRENGTH),
         ((None,), ActivityType.CYCLING),
         (("generic",), ActivityType.CYCLING),
         ((), ActivityType.CYCLING),
@@ -71,7 +87,7 @@ async def test_athlete_sets_and_resets_the_type(client, db_session):
 
     changed = (await client.patch(url, json={"activity_type": "indoor_cycling", "name": "Trainer"})).json()
     assert (changed["activity_type"], changed["activity_type_manual"], changed["name"]) == ("indoor_cycling", True, "Trainer")
-    assert (await client.patch(url, json={"activity_type": "swimming"})).status_code == 422
+    assert (await client.patch(url, json={"activity_type": "curling"})).status_code == 422
     # Changing something else keeps the choice.
     assert (await client.patch(url, json={"rpe": 4})).json()["activity_type"] == "indoor_cycling"
 

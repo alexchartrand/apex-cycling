@@ -129,24 +129,38 @@ def _tss(activity: Activity, ftp_w: float | None) -> float | None:
 
 def _running_tss(activity: Activity, metric_rows: Sequence[AthleteMetric], day: date) -> float | None:
     """rTSS from normalized graded speed and the threshold pace that day, else
-    hrTSS from the average heart rate and LTHR, else nothing (sRPE then applies)."""
-    seconds = activity.moving_s or activity.elapsed_s
+    hrTSS, else nothing (sRPE then applies)."""
     threshold = _metric_on(metric_rows, day, "threshold_pace_s_per_km")
     if activity.ngp_mps and threshold:
+        seconds = activity.moving_s or activity.elapsed_s
         return running.running_tss(seconds, activity.ngp_mps, running.pace_to_speed(threshold))
+    return _hr_tss(activity, metric_rows, day)
+
+
+def _hr_tss(activity: Activity, metric_rows: Sequence[AthleteMetric], day: date) -> float | None:
+    """hrTSS from the average heart rate and the LTHR that day (the one LTHR
+    the athlete enters serves every sport), else None."""
     lthr = _metric_on(metric_rows, day, "lthr")
-    if activity.avg_heart_rate and lthr:
-        return running.hr_tss(seconds, activity.avg_heart_rate, lthr, _metric_on(metric_rows, day, "resting_hr"))
-    return None
+    if not activity.avg_heart_rate or not lthr:
+        return None
+    seconds = activity.moving_s or activity.elapsed_s
+    return running.hr_tss(seconds, activity.avg_heart_rate, lthr, _metric_on(metric_rows, day, "resting_hr"))
 
 
 def score(activity: Activity, metric_rows: Sequence[AthleteMetric], day: date) -> float | None:
     """The activity's training stress: a run is scored by pace or heart rate
     (its power, if a footpod or watch measured one, is never scored against a
-    cycling FTP); anything else by power."""
+    cycling FTP); anything else by power, else by heart rate. A gym session
+    the athlete rated is left to its RPE (None, so sRPE applies), since heart
+    rate under-reads strength work."""
     if is_running(activity.activity_type):
         return _running_tss(activity, metric_rows, day)
-    return _tss(activity, _ftp_on(metric_rows, day, indoor=is_indoor_ride(activity.activity_type)))
+    power = _tss(activity, _ftp_on(metric_rows, day, indoor=is_indoor_ride(activity.activity_type)))
+    if power is not None:
+        return power
+    if activity.activity_type == ActivityType.STRENGTH.value and activity.rpe is not None:
+        return None
+    return _hr_tss(activity, metric_rows, day)
 
 
 async def _metric_rows(db: AsyncSession, athlete_id: uuid.UUID) -> list[AthleteMetric]:
@@ -246,7 +260,11 @@ async def refresh_tss(db: AsyncSession, athlete: Athlete) -> None:
     scored = await db.scalars(
         select(Activity).where(
             Activity.athlete_id == athlete.id,
-            or_(Activity.normalized_power_w.is_not(None), Activity.activity_type.in_(RUNNING_TYPE_VALUES)),
+            or_(
+                Activity.normalized_power_w.is_not(None),
+                Activity.avg_heart_rate.is_not(None),
+                Activity.activity_type.in_(RUNNING_TYPE_VALUES),
+            ),
         )
     )
     for activity in scored:

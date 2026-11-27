@@ -9,6 +9,12 @@ export type ActivityType =
   | "trail_running"
   | "treadmill"
   | "strength"
+  | "swimming"
+  | "hiking"
+  | "skiing"
+  | "rowing"
+  | "climbing"
+  | "mountaineering"
   | "other";
 
 export interface Activity {

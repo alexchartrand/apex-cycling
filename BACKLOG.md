@@ -86,6 +86,7 @@
 
 ## ✅ Done
 
+- [x] Intervals.icu imports every activity type (Strava-sourced still impossible), new types swimming/hiking/skiing/rowing/climbing/mountaineering, hrTSS for powerless activities (gym: RPE first), migration 0039 rescans the history — *added 11/27, done 11/27*
 - [x] Gym holds: `hold_s` seconds per set instead of reps (replan follow-up) — *added 11/26, done 11/26*
 - [x] AI coach live checks: model/tool calls/cost (11/18), intake end to end + its four follow-ups (11/18), weekly report from the worker (11/18), streaming SSE (11/18), missed-session replan with Claude (11/26) — *added 11/12, done 11/26*
 - [x] AI coach rework: inline progressive workouts, sport-split prompt, gym loads (% 1RM/kg/RIR), 1RMs (migration 0037), plan strength goals, `try-turn` CLI — *added 11/25, done 11/25*

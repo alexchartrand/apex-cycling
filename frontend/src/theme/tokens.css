@@ -117,6 +117,12 @@
   --color-type-trail_running: color-mix(in srgb, var(--chart-2) 55%, var(--chart-3));
   --color-type-treadmill: color-mix(in srgb, var(--chart-2) 55%, var(--chart-5));
   --color-type-strength: var(--chart-3);
+  --color-type-swimming: color-mix(in srgb, var(--chart-5) 60%, var(--chart-2));
+  --color-type-hiking: color-mix(in srgb, var(--chart-3) 55%, var(--chart-6));
+  --color-type-skiing: color-mix(in srgb, var(--chart-5) 45%, var(--chart-6));
+  --color-type-rowing: color-mix(in srgb, var(--chart-4) 55%, var(--chart-5));
+  --color-type-climbing: color-mix(in srgb, var(--chart-1) 55%, var(--chart-3));
+  --color-type-mountaineering: color-mix(in srgb, var(--chart-6) 55%, var(--chart-1));
   --color-type-other: var(--chart-6);
   /* Training plan phases (`features/trainingPlans/phases.ts`). */
   --color-phase-base: var(--chart-4);
@@ -198,6 +204,12 @@
   --color-type-trail_running: color-mix(in srgb, var(--chart-2) 55%, var(--chart-3));
   --color-type-treadmill: color-mix(in srgb, var(--chart-2) 55%, var(--chart-5));
   --color-type-strength: var(--chart-3);
+  --color-type-swimming: color-mix(in srgb, var(--chart-5) 60%, var(--chart-2));
+  --color-type-hiking: color-mix(in srgb, var(--chart-3) 55%, var(--chart-6));
+  --color-type-skiing: color-mix(in srgb, var(--chart-5) 45%, var(--chart-6));
+  --color-type-rowing: color-mix(in srgb, var(--chart-4) 55%, var(--chart-5));
+  --color-type-climbing: color-mix(in srgb, var(--chart-1) 55%, var(--chart-3));
+  --color-type-mountaineering: color-mix(in srgb, var(--chart-6) 55%, var(--chart-1));
   --color-type-other: var(--chart-6);
   /* Training plan phases (`features/trainingPlans/phases.ts`). */
   --color-phase-base: var(--chart-4);

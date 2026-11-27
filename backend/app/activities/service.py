@@ -13,7 +13,7 @@ from sqlalchemy.sql import Select
 from app.activities import storage, streams
 from app.activities.fusion_service import auto_link_activity
 from app.activities.kinds import classify, source_sport
-from app.activities.metrics_service import apply_recording_metrics, visible_conditions
+from app.activities.metrics_service import apply_recording_metrics, rescore, visible_conditions
 from app.activities.models import Activity, ActivityBestEffort, ActivityPowerCurve, ActivitySource, ActivityStream
 from app.activities.parsers import ActivityParseError, ParsedActivity, parse_activity_file
 from app.activities.storage import delete_originals_after_commit
@@ -251,7 +251,8 @@ async def import_summary_activity(
 ) -> ImportOutcome:
     """Stores an activity that has no samples at all (a gym session typed in
     on the source): just the headline numbers, no stream and no original file.
-    Its load comes from the RPE, if any. Doesn't commit."""
+    Scored by `metrics_service.score` (heart rate, or the RPE for a rated gym
+    session). Doesn't commit."""
     same_ride = await find_same_ride(db, athlete_id, start_time, elapsed_s)
     if same_ride is not None:
         return ImportOutcome("duplicate", same_ride)
@@ -281,4 +282,5 @@ async def import_summary_activity(
         if winner is None:
             raise RuntimeError("activity insert hit a unique index but the conflicting row is gone")
         return ImportOutcome("duplicate", winner)
+    await rescore(db, activity)  # by heart rate, when there is one and an LTHR
     return ImportOutcome("created", activity)

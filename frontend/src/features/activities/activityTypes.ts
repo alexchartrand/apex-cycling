@@ -1,4 +1,19 @@
-import { Activity as ActivityIcon, Bike, Dumbbell, Footprints, Gauge, House, Mountain, type LucideIcon } from "lucide-react";
+import {
+  Activity as ActivityIcon,
+  Bike,
+  Droplets,
+  Dumbbell,
+  Footprints,
+  Gauge,
+  HandGrab,
+  House,
+  Mountain,
+  MountainSnow,
+  Sailboat,
+  Snowflake,
+  TreePine,
+  type LucideIcon,
+} from "lucide-react";
 import type { LogItem } from "./logItems";
 import type { Channel } from "./streamChart";
 import type { Activity, ActivityType, ActivityUpdate } from "./types";
@@ -12,6 +27,12 @@ export const ACTIVITY_TYPES: readonly ActivityType[] = [
   "trail_running",
   "treadmill",
   "strength",
+  "swimming",
+  "hiking",
+  "skiing",
+  "rowing",
+  "climbing",
+  "mountaineering",
   "other",
 ];
 
@@ -28,6 +49,12 @@ const ICONS: Record<ActivityType, LucideIcon> = {
   trail_running: Mountain,
   treadmill: House,
   strength: Dumbbell,
+  swimming: Droplets,
+  hiking: TreePine,
+  skiing: Snowflake,
+  rowing: Sailboat,
+  climbing: HandGrab,
+  mountaineering: MountainSnow,
   other: ActivityIcon,
 };
 
@@ -95,6 +122,27 @@ export const TYPE_FEATURES: Record<ActivityType, TypeFeatures> = {
     gap: false,
   },
   strength: { channels: ["heartRate"], distanceAxis: false, power: false, gearing: false, elevation: false, ...NO_RUN },
+  // The other sports: their power (a rowing machine, a ski erg) is charted, never analysed as cycling power.
+  swimming: { channels: ["heartRate", "speed"], distanceAxis: true, power: false, gearing: false, elevation: false, ...NO_RUN },
+  hiking: { channels: ["heartRate", "speed", "altitude"], distanceAxis: true, power: false, gearing: false, elevation: true, ...NO_RUN },
+  skiing: { channels: ["heartRate", "speed", "altitude"], distanceAxis: true, power: false, gearing: false, elevation: true, ...NO_RUN },
+  rowing: {
+    channels: ["heartRate", "power", "cadence", "speed"],
+    distanceAxis: true,
+    power: false,
+    gearing: false,
+    elevation: false,
+    ...NO_RUN,
+  },
+  climbing: { channels: ["heartRate"], distanceAxis: false, power: false, gearing: false, elevation: false, ...NO_RUN },
+  mountaineering: {
+    channels: ["heartRate", "speed", "altitude"],
+    distanceAxis: true,
+    power: false,
+    gearing: false,
+    elevation: true,
+    ...NO_RUN,
+  },
   other: { channels: ALL_CHANNELS, distanceAxis: true, power: true, gearing: false, elevation: true, ...NO_RUN },
 };
 

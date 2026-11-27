@@ -161,7 +161,9 @@ async def update_activity(
         if payload.activity_type is not None:
             activity.activity_type = payload.activity_type.value
         refresh_type(activity)
-        await metrics_service.rescore(db, activity)  # a run is scored by pace, a ride by power
+    if payload.model_fields_set & {"activity_type", "rpe"}:
+        # A run is scored by pace, a ride by power, a rated gym session by its RPE.
+        await metrics_service.rescore(db, activity)
     await db.commit()
     return (await _reads(db, [activity]))[0]
 

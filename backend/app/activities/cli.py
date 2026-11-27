@@ -3,7 +3,8 @@
     python -m app.activities.cli recompute-metrics [--athlete ATHLETE_ID]
 
 Rebuilds the power curve, normalized power, graded speed, best efforts and
-training stress of every activity with stored samples (or just one athlete's).
+training stress of every activity with stored samples (or just one athlete's),
+and re-scores those without (summaries: heart rate or RPE).
 Metrics are computed on import and TSS follows FTP / threshold-pace / LTHR
 changes by itself, so this is for backfilling after a change to how they are
 computed (runs imported before running metrics existed need it once).
@@ -31,15 +32,19 @@ from app.db.session import AsyncSessionLocal
 
 
 async def _recompute_metrics(athlete_id: uuid.UUID | None) -> int:
-    rebuilt = 0
+    rebuilt = rescored = 0
     async with AsyncSessionLocal() as db:
         query = select(Activity)
         if athlete_id is not None:
             query = query.where(Activity.athlete_id == athlete_id)
         for activity in list(await db.scalars(query)):
-            rebuilt += await rebuild_metrics(db, activity)
+            if await rebuild_metrics(db, activity):
+                rebuilt += 1
+            else:
+                await rescore(db, activity)  # no samples (a summary): heart rate or RPE only
+                rescored += 1
         await db.commit()
-    print(f"Recomputed metrics for {rebuilt} activities.")
+    print(f"Recomputed metrics for {rebuilt} activities, re-scored {rescored} without samples.")
     return 0
 
 

@@ -6,6 +6,12 @@
 .type-trail_running { --type-color: var(--color-type-trail_running); }
 .type-treadmill { --type-color: var(--color-type-treadmill); }
 .type-strength { --type-color: var(--color-type-strength); }
+.type-swimming { --type-color: var(--color-type-swimming); }
+.type-hiking { --type-color: var(--color-type-hiking); }
+.type-skiing { --type-color: var(--color-type-skiing); }
+.type-rowing { --type-color: var(--color-type-rowing); }
+.type-climbing { --type-color: var(--color-type-climbing); }
+.type-mountaineering { --type-color: var(--color-type-mountaineering); }
 .type-other { --type-color: var(--color-type-other); }
 
 .type-badge {

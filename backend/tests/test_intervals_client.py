@@ -55,11 +55,10 @@ async def test_list_activities_sends_the_date_range_and_parses_fields():
     activities = await _client(handler).list_activities("k", date(2026, 6, 1), date(2026, 6, 10))
 
     assert [a.id for a in activities] == ["i1", "i2", "i3", "g1"]
-    assert activities[0].is_ride and not activities[0].is_strava and activities[0].start_local.hour == 18
+    assert not activities[0].is_strava and activities[0].start_local.hour == 18
     assert activities[1].is_strava and activities[1].has_note
-    assert not activities[2].is_ride
     gym = activities[3]
-    assert gym.is_gym and gym.is_wanted and not gym.is_ride
+    assert gym.type == "WeightTraining"
     assert (gym.start_utc.hour, gym.start_utc.utcoffset().total_seconds()) == (16, 0)
     assert (gym.elapsed_s, gym.moving_s, gym.avg_heart_rate, gym.rpe, gym.description) == (3600, None, 112.4, 10, "Legs")
 
