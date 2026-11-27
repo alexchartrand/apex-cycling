@@ -8,7 +8,7 @@ export { DataTable, type DataTableColumn, type RowTone } from "./DataTable";
 export { Dialog } from "./Dialog";
 export { EmptyState } from "./EmptyState";
 export { Checkbox, Input, Select, Textarea } from "./Field";
-export { Menu, MenuItem, MenuLabel, MenuRadioGroup, MenuSeparator } from "./Menu";
+export { Menu, MenuCheckboxItem, MenuItem, MenuLabel, MenuRadioGroup, MenuSeparator } from "./Menu";
 export { PageHeader } from "./PageHeader";
 export { ProgressBar } from "./ProgressBar";
 export { SegmentedControl, type SegmentOption } from "./SegmentedControl";

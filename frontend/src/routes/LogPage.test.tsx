@@ -6,6 +6,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { LogPage } from "./LogPage";
 
 vi.mock("../features/athletes/useActiveAthlete", () => ({ useActiveAthlete: () => ({ data: { id: "a1" } }) }));
+vi.mock("../features/sports/useMySports", () => ({ useMySports: () => ({ sports: new Set(["track_cycling", "cycling", "strength"]), chosen: true }) }));
 
 const session = (id: string, date: string) => ({
   external_event_id: id, event_name: `Session ${id}`, event_date: date, track_names: [], lap_count: 3,
@@ -130,8 +131,26 @@ describe("LogPage", () => {
     expect(screen.queryByText("Ride r2")).not.toBeInTheDocument();
   });
 
+  it("picks exact types from the menu, a sport chip showing when only part of it is on", async () => {
+    renderPage("/log");
+    expect(await screen.findByText("Ride r2")).toBeInTheDocument();
+    // Chips only for the athlete's sports: no running chip.
+    expect(screen.queryByRole("button", { name: "Running" })).not.toBeInTheDocument();
+
+    await userEvent.click(screen.getByRole("button", { name: "More types" }));
+    await userEvent.click(await screen.findByRole("menuitemcheckbox", { name: "Indoor cycling" }));
+    expect(screen.queryByText("Ride r2")).not.toBeInTheDocument();
+    await userEvent.keyboard("{Escape}");
+    expect(screen.getByRole("button", { name: "Road & indoor cycling" })).toHaveAttribute("aria-pressed", "mixed");
+    expect(screen.getByRole("button", { name: "All" })).toHaveAttribute("aria-pressed", "false");
+    expect(screen.getByRole("button", { name: "1 type" })).toBeInTheDocument();
+
+    await userEvent.click(screen.getByRole("button", { name: "All" }));
+    expect(await screen.findByText("Ride r2")).toBeInTheDocument();
+  });
+
   it("shows one week of the calendar, and switches back to its month", async () => {
-    renderPage("/log?view=calendar&span=week&week=2026-03-04");
+    renderPage("/log?view=calendar&week=2026-03-04");
     expect(await screen.findByText("Session s2")).toBeInTheDocument();
     // Monday 2 to Sunday 8 March 2026.
     expect(sessionCalls()).toContain("/api/athletes/a1/sessions?from=2026-03-02&to=2026-03-08");

@@ -6,11 +6,14 @@ import { Badge, Button, ButtonLink, Card, EmptyState, IconButton, PageHeader, Se
 import { filterLogItems, parseTypeFilter, toggleType, typeFilterParam, typeIcon, typeOfLogItem } from "../features/activities/activityTypes";
 import { localDay, mpsToKmh } from "../features/activities/format";
 import { groupItemsByMonth, mergeLog, monthCalendar, parseWeekParam, shiftDay, upcomingThisWeek, weekCalendar, weekStart, type CalendarDay, type LogItem } from "../features/activities/logItems";
-import { TypeBadge, TypeLegend } from "../features/activities/TypeBadge";
+import { LogTypeFilter } from "../features/activities/LogTypeFilter";
+import { toggleSport } from "../features/activities/logFilter";
+import { TypeBadge } from "../features/activities/TypeBadge";
 import type { Activity } from "../features/activities/types";
 import { useLogDays, useLogList } from "../features/activities/useLog";
 import { useAthletePath, useCanEdit } from "../features/athletes/athleteScope";
 import { useActiveAthlete } from "../features/athletes/useActiveAthlete";
+import { useMySports } from "../features/sports/useMySports";
 import { PlanDetailDialog } from "../features/plan/PlanDetailDialog";
 import { PlanDialog } from "../features/plan/PlanDialog";
 import { usePlannedSessions } from "../features/plan/usePlan";
@@ -40,13 +43,16 @@ export function LogPage() {
   const athleteId = athlete.data?.id ?? "";
   const path = useAthletePath();
   const canEdit = useCanEdit();
+  const { sports } = useMySports();
   const plans = usePlannedSessions(athleteId);
   const [planOpen, setPlanOpen] = useState<PlannedSession | null>(null);
   const [planning, setPlanning] = useState(false);
   const [params, setParams] = useSearchParams();
   const view: View = params.get("view") === "calendar" ? "calendar" : "list";
 
-  const span: Span = params.get("span") === "week" ? "week" : "month";
+  // Week by default; a bare `?month=` (older links) still opens that month.
+  const spanParam = params.get("span");
+  const span: Span = spanParam === "month" || (spanParam !== "week" && params.has("month")) ? "month" : "week";
 
   const today = new Date();
   const todayKey = localIsoDate();
@@ -90,10 +96,10 @@ export function LogPage() {
     if (next === "week") {
       const first = `${year}-${String(monthIndex + 1).padStart(2, "0")}-01`;
       const inCurrentMonth = year === today.getFullYear() && monthIndex === today.getMonth();
-      update({ span: "week", month: null, week: inCurrentMonth ? null : weekStart(first) });
+      update({ span: null, month: null, week: inCurrentMonth ? null : weekStart(first) });
     } else {
       const thursday = shiftDay(monday, 3);
-      update({ span: null, week: null, month: thursday.slice(0, 7) === todayKey.slice(0, 7) ? null : thursday.slice(0, 7) });
+      update({ span: "month", week: null, month: thursday.slice(0, 7) === todayKey.slice(0, 7) ? null : thursday.slice(0, 7) });
     }
   }
 
@@ -133,7 +139,13 @@ export function LogPage() {
       {planning && <PlanDialog key="new" athleteId={athleteId} date={localIsoDate()} plan={null} onClose={() => setPlanning(false)} />}
       {planOpen && <PlanDetailDialog key={planOpen.id} athleteId={athleteId} plan={plans.data?.find((p) => p.id === planOpen.id) ?? planOpen} onClose={() => setPlanOpen(null)} />}
 
-      <TypeLegend shown={shownTypes} onToggle={(type) => update({ types: typeFilterParam(toggleType(shownTypes, type)) })} />
+      <LogTypeFilter
+        sports={sports}
+        shown={shownTypes}
+        onChange={() => update({ types: null })}
+        onToggleSport={(sport) => update({ types: typeFilterParam(toggleSport(shownTypes, sport)) })}
+        onToggleType={(type) => update({ types: typeFilterParam(toggleType(shownTypes, type)) })}
+      />
 
       {loading && <SkeletonGroup lines={6} />}
       {failed && <p role="alert">{t("log.loadError")}</p>}

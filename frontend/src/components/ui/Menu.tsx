@@ -50,6 +50,34 @@ export function MenuItem({
   );
 }
 
+/** A toggle that keeps the menu open, so several can be ticked in a row. */
+export function MenuCheckboxItem({
+  checked,
+  onCheckedChange,
+  icon,
+  children,
+}: {
+  checked: boolean;
+  onCheckedChange: (checked: boolean) => void;
+  icon?: ReactNode;
+  children: ReactNode;
+}) {
+  return (
+    <DropdownMenu.CheckboxItem
+      className="menu__item"
+      checked={checked}
+      onCheckedChange={onCheckedChange}
+      onSelect={(event) => event.preventDefault()}
+    >
+      {icon}
+      <span>{children}</span>
+      <DropdownMenu.ItemIndicator className="menu__indicator">
+        <Check aria-hidden />
+      </DropdownMenu.ItemIndicator>
+    </DropdownMenu.CheckboxItem>
+  );
+}
+
 export function MenuLabel({ children }: { children: ReactNode }) {
   return <DropdownMenu.Label className="menu__label">{children}</DropdownMenu.Label>;
 }
