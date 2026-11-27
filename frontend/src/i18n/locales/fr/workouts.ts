@@ -3,7 +3,6 @@ import type en from "../en/workouts";
 
 export default {
   title: "Entraînements",
-  subtitle: "Vos entraînements, ceux de vos entraîneurs et ceux de base.",
   new: "Nouvel entraînement",
   newTitle: "Nouvel entraînement",
   editTitle: "Modifier l'entraînement",

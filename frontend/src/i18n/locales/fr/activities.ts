@@ -283,7 +283,6 @@ export default {
   },
   power: {
     title: "Courbe de puissance",
-    description: "Votre meilleure puissance moyenne pour chaque durée — comparez deux périodes.",
     empty: "Aucune sortie avec puissance pour l'instant. Téléversez un fichier FIT ou connectez Intervals.icu pour voir votre courbe.",
     range: "Période",
     compareWith: "Comparer avec",

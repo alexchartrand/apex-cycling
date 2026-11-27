@@ -5,7 +5,6 @@ export default {
   log: {
     race: "Course",
     title: "Journal",
-    description: "Toutes vos séances sur piste et sorties, de la plus récente à la plus ancienne.",
     emptyTitle: "Rien d'enregistré pour l'instant",
     emptyDescription: "Associez votre transpondeur sqorz, ou téléversez des sorties ou connectez Intervals.icu ou Strava — elles apparaîtront ici.",
     emptyAction: "Ajouter vos données",
@@ -167,7 +166,6 @@ export default {
   },
   fitness: {
     title: "Forme",
-    description: "Charge d'entraînement, forme et temps par semaine, tous sports confondus.",
   },
   progress: {
     title: "Progression des tours",

@@ -53,7 +53,7 @@ export function PowerCurvePage() {
 
   return (
     <>
-      <PageHeader title={t("power.title")} description={t("power.description")} />
+      <PageHeader title={t("power.title")} />
 
       <Card className="power-page__filters">
         <Select label={t("power.range")} value={range} onChange={(e) => setRange(e.target.value as RangeKey)}>

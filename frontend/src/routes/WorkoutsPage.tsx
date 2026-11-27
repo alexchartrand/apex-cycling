@@ -67,7 +67,6 @@ export function WorkoutsPage() {
     <>
       <PageHeader
         title={t("title")}
-        description={t("subtitle")}
         actions={
           <ButtonLink to="/workouts/new" icon={<Plus aria-hidden />}>
             {t("new")}

@@ -2,7 +2,6 @@ export default {
   log: {
     race: "Race",
     title: "Log",
-    description: "Every track session and ride, newest first.",
     emptyTitle: "Nothing logged yet",
     emptyDescription: "Connect your sqorz transponder, or upload rides or connect Intervals.icu or Strava — they appear here.",
     emptyAction: "Add your data",
@@ -164,7 +163,6 @@ export default {
   },
   fitness: {
     title: "Fitness",
-    description: "Training load, form and weekly time across all your sports.",
   },
   progress: {
     title: "Lap progression",

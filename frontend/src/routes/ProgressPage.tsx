@@ -13,7 +13,7 @@ export function ProgressPage() {
 
   return (
     <>
-      <PageHeader title={t("fitness.title")} description={t("fitness.description")} />
+      <PageHeader title={t("fitness.title")} />
       {athleteId !== "" && (
         <div className="progress-page">
           <FitnessCard athleteId={athleteId} />

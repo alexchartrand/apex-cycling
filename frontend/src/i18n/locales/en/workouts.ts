@@ -1,6 +1,5 @@
 export default {
   title: "Workouts",
-  subtitle: "Your workouts, your coaches' and the built-in ones.",
   new: "New workout",
   newTitle: "New workout",
   editTitle: "Edit workout",

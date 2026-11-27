@@ -35,13 +35,15 @@ function renderPage() {
 describe("ActivityPage", () => {
   const fetchMock = vi.fn();
   let eventId: string | null;
+  let activityType: string;
 
   beforeEach(() => {
+    activityType = "cycling";
     fetchMock.mockImplementation((url: string, init?: RequestInit) => {
       const path = new URL(url, "http://test").pathname;
       if (init?.method === "PATCH") return Promise.resolve(new Response(init.body as string));
       const body = path.endsWith("/activities/r1")
-        ? ({ id: "r1", name: "Morning ride", source: "upload", start_time: "2026-04-04T09:00:00Z", elapsed_s: 3600, external_event_id: eventId, clock_offset_s: 0, activity_type: "cycling", activity_type_manual: false } as Activity)
+        ? ({ id: "r1", name: "Morning ride", source: "upload", start_time: "2026-04-04T09:00:00Z", elapsed_s: 3600, external_event_id: eventId, clock_offset_s: 0, activity_type: activityType, activity_type_manual: false } as Activity)
         : path.endsWith("/session/suggestion")
           ? { external_event_id: null, confident: false }
           : path.endsWith("/analysis")
@@ -65,11 +67,19 @@ describe("ActivityPage", () => {
     expect(await screen.findByText("/sessions/e1?tab=ride&recording=r1")).toBeInTheDocument();
   });
 
-  it("shows a ride of its own on its page", async () => {
+  it("shows a track ride of its own on its page, with the session link panel", async () => {
     eventId = null;
+    activityType = "track_cycling";
     renderPage();
     expect(await screen.findByRole("heading", { name: "Morning ride" })).toBeInTheDocument();
     expect(await screen.findByText("Not linked to a sqorz session.")).toBeInTheDocument();
+  });
+
+  it("offers no session link for a road ride", async () => {
+    eventId = null;
+    renderPage();
+    expect(await screen.findByRole("heading", { name: "Morning ride" })).toBeInTheDocument();
+    expect(screen.queryByText("Not linked to a sqorz session.")).not.toBeInTheDocument();
   });
 
   it("renames and retypes the ride from the header", async () => {

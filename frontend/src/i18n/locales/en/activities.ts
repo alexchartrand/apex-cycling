@@ -280,7 +280,6 @@ export default {
   },
   power: {
     title: "Power curve",
-    description: "Your best average power for every duration — compare any two periods.",
     empty: "No rides with power yet. Upload a FIT file or connect Intervals.icu to see your curve.",
     range: "Period",
     compareWith: "Compare with",

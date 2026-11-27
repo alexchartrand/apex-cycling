@@ -108,7 +108,6 @@ export function LogPage() {
     <>
       <PageHeader
         title={t("log.title")}
-        description={t("log.description")}
         actions={
           <>
             <SegmentedControl<View>
