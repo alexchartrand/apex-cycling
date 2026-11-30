@@ -246,7 +246,7 @@ async def test_a_gym_session_without_a_file_is_kept_from_its_summary(client, int
     assert gym["start_time"].startswith("2026-06-03T05:00")
     # It has no samples, and counts towards the training load through its RPE.
     assert (await client.get(f"/athletes/{athlete_id}/activities/{gym['id']}/streams")).status_code == 404
-    load = (await client.get(f"/athletes/{athlete_id}/training-load")).json()
+    load = (await client.get(f"/athletes/{athlete_id}/training-load", params={"through": "2026-06-30"})).json()
     assert load["unrated_activities"] == 0 and any(day["tss"] > 0 for day in load["days"])
 
 
