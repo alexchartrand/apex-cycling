@@ -162,6 +162,15 @@ export function TrainingPlanEditPage() {
             placeholder={t("builder.goalPlaceholder")}
             onChange={(e) => set("goalText", e.target.value)}
           />
+          <Textarea
+            label={t("builder.notes")}
+            hint={t("builder.notesHint")}
+            value={draft.notes}
+            rows={3}
+            maxLength={2000}
+            placeholder={t("builder.notesPlaceholder")}
+            onChange={(e) => set("notes", e.target.value)}
+          />
           <div className="tplan-form__grid">
             <Input
               label={t("builder.goalDate")}

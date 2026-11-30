@@ -346,6 +346,8 @@ async def training_plans_summary(db: AsyncSession, athlete: Athlete, today: date
             line["hours_per_week"] = plan.hours_per_week
         if plan.strength_goals:
             line["strength_goals"] = plan.strength_goals
+        if plan.notes:
+            line["notes"] = plan.notes
         # Spelled out either way, so the athlete's other goals and races aren't read as this plan's.
         race = await db.get(Competition, plan.competition_id) if plan.competition_id else None
         line["race"] = {"name": race.name, "date": race.competition_date.isoformat()} if race else None

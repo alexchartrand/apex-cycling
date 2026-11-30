@@ -8,7 +8,7 @@ from app.coach_ai.models import ConversationKind, ProposalKind, ProposalStatus, 
 from app.planning.models import PlanStatus
 from app.goals.events import MAX_TARGET_MS, check_event, is_running_event
 from app.training.efforts import StartType
-from app.training_plans.schemas import OutlineWeek, Phase, Sport
+from app.training_plans.schemas import MAX_PLAN_NOTES, OutlineWeek, Phase, Sport
 from app.training_plans.strength_goals import check_strength_goals
 from app.workouts.schemas import WorkoutEstimate, WorkoutItem, WorkoutSport, check_sport, check_steps
 
@@ -22,6 +22,10 @@ def _blank_is_none(value: str | None) -> str | None:
 
 
 # --- the intake ---------------------------------------------------------------
+
+
+MAX_PREFERENCES = 30
+MAX_PREFERENCE_CHARS = 200
 
 
 class CoachProfile(BaseModel):
@@ -46,8 +50,24 @@ class CoachProfile(BaseModel):
     treadmill: bool | None = None
     heart_rate_monitor: bool | None = None
     other: str | None = Field(default=None, max_length=1000)
+    # Lasting likes, dislikes and constraints the athlete stated ("no Bulgarian split
+    # squats (knee)", "rest days stay Fridays"), followed in every plan. The AI adds and
+    # removes entries one by one (`save_profile` preferences_add / preferences_remove).
+    preferences: list[str] = Field(default_factory=list, max_length=MAX_PREFERENCES)
 
     _clean = field_validator("experience", "injuries", "gym_details", "other")(_blank_is_none)
+
+    @field_validator("preferences")
+    @classmethod
+    def _preferences(cls, items: list[str]) -> list[str]:
+        out: list[str] = []
+        for item in items:
+            item = " ".join(item.split())
+            if len(item) > MAX_PREFERENCE_CHARS:
+                raise ValueError(f"A preference is at most {MAX_PREFERENCE_CHARS} characters")
+            if item and item.casefold() not in {o.casefold() for o in out}:
+                out.append(item)
+        return out
 
     @field_validator("available_days", "track_days")
     @classmethod
@@ -163,6 +183,8 @@ class ProposalPlan(BaseModel):
     hours_per_week: float | None = Field(default=None, ge=0.5, le=40)
     strength_goals: list[str] = Field(default_factory=list, max_length=3)
     phases: list[Phase] = Field(default_factory=list, max_length=20)
+    # What the athlete asked for this plan only (see `TrainingPlan.notes`).
+    notes: str | None = Field(default=None, max_length=MAX_PLAN_NOTES)
 
     _goals = field_validator("strength_goals")(check_strength_goals)
 

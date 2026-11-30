@@ -930,3 +930,55 @@ async def test_the_gym_goals_agreed_in_the_intake_go_on_the_plan(client, db_sess
     plan = (await client.get(f"/athletes/{athlete_id}/training-plans/{plan_id}")).json()
     assert plan["strength_goals"] == ["max_strength", "start_explosiveness"]
     assert plan["author"] == "athlete"
+
+
+# --- remembering preferences and plan notes ------------------------------------------
+
+
+async def test_the_ai_remembers_preferences_and_plan_notes(client, db_session):
+    from app.coach_ai.tools import ToolContext, run_tool
+
+    await _signup(client, "prefs@example.com")
+    athlete_id = uuid.UUID((await client.get("/athletes/me")).json()["id"])
+    async with db_session() as session:
+        athlete = await session.get(Athlete, athlete_id)
+        stranger = User(email="coach-x@example.com", hashed_password="x")
+        session.add(stranger)
+        await session.flush()
+        today = date.today()
+        mine = TrainingPlan(athlete_id=athlete_id, name="Mine", sport="cycling", start_date=today, end_date=today + timedelta(days=60))
+        coachs = TrainingPlan(
+            athlete_id=athlete_id, name="Coach's", sport="cycling", start_date=today,
+            end_date=today + timedelta(days=60), created_by_user_id=stranger.id,
+        )
+        session.add_all([mine, coachs])
+        await session.flush()
+        ctx = ToolContext(db=session, athlete=athlete, conversation_id=None, proposal_kind=None, allow_profile=True)
+
+        async def tool(name: str, args: dict) -> dict:
+            return json.loads(await run_tool(ctx, name, json.dumps(args)))
+
+        added = await tool("save_profile", {"fields": {"preferences_add": ["No Bulgarian split squats (knee)", "Fridays are rest"]}})
+        assert added["saved"] == ["preferences"]
+        # Other fields don't wipe them, a duplicate is kept once, removal is by text (case and spaces ignored).
+        await tool("save_profile", {"fields": {"injuries": "knee", "preferences_add": ["fridays are rest"]}})
+        removed = await tool("save_profile", {"fields": {"preferences_remove": ["fridays  ARE rest", "Something else"]}})
+        assert removed["profile"]["preferences"] == ["No Bulgarian split squats (knee)"]
+        assert removed["profile"]["injuries"] == "knee" and removed["preferences_not_found"] == ["Something else"]
+        assert "error" in await tool("save_profile", {"fields": {"preferences": []}})
+        assert "error" in await tool("save_profile", {"fields": {"preferences_add": ["x" * 201]}})
+
+        noted = await tool("save_plan_notes", {"training_plan_id": str(mine.id), "notes": " No runs on Mondays "})
+        assert noted["notes"] == "No runs on Mondays"
+        assert "coach's plan" in (await tool("save_plan_notes", {"training_plan_id": str(coachs.id), "notes": "x"}))["error"]
+        assert "error" in await tool("save_plan_notes", {"training_plan_id": str(uuid.uuid4()), "notes": "x"})
+        await session.commit()
+        brief = await build_brief(session, athlete, locale="en")
+    assert brief["intake"]["preferences"] == ["No Bulgarian split squats (knee)"]
+    lines = {p["name"]: p for p in brief["training_plans"]}
+    assert lines["Mine"]["notes"] == "No runs on Mondays" and "notes" not in lines["Coach's"]
+    # The athlete sees and edits them on the plan.
+    url = f"/athletes/{athlete_id}/training-plans/{mine.id}"
+    assert (await client.get(url)).json()["notes"] == "No runs on Mondays"
+    cleared = await client.patch(url, json={"notes": "  "})
+    assert cleared.status_code == 200 and cleared.json()["notes"] is None

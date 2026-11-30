@@ -81,6 +81,8 @@ export interface TrainingPlan {
   hours_per_week: number | null;
   /** What the plan's gym work is for, by priority (`STRENGTH_GOALS`); empty = no gym. */
   strength_goals?: StrengthGoal[];
+  /** Standing notes: what the athlete asked for this plan (the AI coach follows and writes them). */
+  notes?: string | null;
   phases: Phase[];
   weeks: OutlineWeek[];
   /** Index into `phases` of the one today falls in. */
@@ -103,6 +105,7 @@ export interface TrainingPlanWrite {
   competition_id: string | null;
   hours_per_week: number | null;
   strength_goals?: StrengthGoal[];
+  notes?: string | null;
   phases: Phase[];
   weeks?: OutlineWeek[];
 }

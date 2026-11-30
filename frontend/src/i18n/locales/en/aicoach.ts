@@ -135,6 +135,8 @@ export default {
     runningKmPerWeek: "Running these days (km per week)",
     longestRunKm: "Longest recent run (km)",
     other: "Anything else your coach should know",
+    preferences: "Preferences",
+    preferencesHint: "One per line. Your AI coach follows them in every plan and adds what you tell it (exercises to avoid, fixed rest days…).",
     reports: "Weekly report",
     weeklyReports: "Write me a weekly report",
     reportDay: "Day",

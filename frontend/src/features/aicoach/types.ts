@@ -35,6 +35,8 @@ export interface CoachProfile {
   treadmill?: boolean | null;
   heart_rate_monitor?: boolean | null;
   other?: string | null;
+  /** Lasting likes, dislikes and constraints, followed in every plan (the AI adds to them). */
+  preferences?: string[];
 }
 
 export interface CoachSettings {

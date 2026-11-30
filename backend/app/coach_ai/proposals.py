@@ -340,6 +340,7 @@ def _resolve_new_plan(result: Checked, payload: ProposalPayload, today: date) ->
             goal_date=plan.goal_date or (payload.race.date if payload.race else None),
             hours_per_week=plan.hours_per_week,
             strength_goals=plan.strength_goals,
+            notes=plan.notes,
             phases=plan.phases,
             weeks=payload.outline,
         )
@@ -419,6 +420,7 @@ def _stored_plan(plan: TrainingPlanWrite) -> dict:
         "goal_date": plan.goal_date,
         "hours_per_week": plan.hours_per_week,
         "strength_goals": plan.strength_goals,
+        "notes": plan.notes,
         "phases": [p.model_dump(mode="json", exclude_none=True) for p in plan.phases],
         "weeks": [w.model_dump(mode="json", exclude_none=True) for w in plan.weeks],
     }

@@ -31,6 +31,7 @@ describe("draftPayload", () => {
     const payload = draftPayload(
       draft({
         goalText: "  Gran fondo  ",
+        notes: "  No runs on Mondays ",
         hours: "6,5",
         goalId: "g1",
         phases: [
@@ -39,7 +40,7 @@ describe("draftPayload", () => {
         ],
       }),
     );
-    expect(payload).toMatchObject({ name: "Kilo", goal_text: "Gran fondo", hours_per_week: 6.5, goal_id: null, competition_id: null });
+    expect(payload).toMatchObject({ name: "Kilo", goal_text: "Gran fondo", notes: "No runs on Mondays", hours_per_week: 6.5, goal_id: null, competition_id: null });
     expect(payload?.phases.map((p) => [p.kind, p.name, p.hours, p.focus])).toEqual([
       ["base", "Volume", null, null],
       ["build", null, 8, null],

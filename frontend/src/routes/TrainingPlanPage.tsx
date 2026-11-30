@@ -152,6 +152,12 @@ export function TrainingPlanPage() {
           </dl>
         </Card>
 
+        {data.notes && (
+          <Card as="section" title={t("builder.notes")}>
+            <p className="tplan-notes">{data.notes}</p>
+          </Card>
+        )}
+
         <Card as="section" title={t("phase.timeline")}>
           {data.phases.length === 0 ? (
             <p className="ui-card__hint">{t("phase.none")}</p>

@@ -9,7 +9,7 @@ import type { CoachProfile, CoachSettings } from "./types";
 import { useCoachProfile, useConsent, useSaveCoachProfile } from "./useAiCoach";
 
 type Draft = Record<
-  "max_weekday_minutes" | "max_weekend_minutes" | "experience" | "injuries" | "gym_details" | "other" | "running_km_per_week" | "longest_run_km",
+  "max_weekday_minutes" | "max_weekend_minutes" | "experience" | "injuries" | "gym_details" | "other" | "running_km_per_week" | "longest_run_km" | "preferences",
   string
 > & {
   available_days: number[];
@@ -24,6 +24,11 @@ type Draft = Record<
 const str = (value: string | number | null | undefined) => (value == null ? "" : String(value));
 const num = (value: string) => (value.trim() === "" || Number.isNaN(Number(value.replace(",", "."))) ? null : Number(value.replace(",", ".")));
 const txt = (value: string) => value.trim() || null;
+const preferenceLines = (value: string) =>
+  value
+    .split("\n")
+    .map((line) => line.trim())
+    .filter(Boolean);
 
 function toDraft(answers: CoachProfile): Draft {
   return {
@@ -33,6 +38,7 @@ function toDraft(answers: CoachProfile): Draft {
     injuries: str(answers.injuries),
     gym_details: str(answers.gym_details),
     other: str(answers.other),
+    preferences: (answers.preferences ?? []).join("\n"),
     available_days: answers.available_days ?? [],
     track_days: answers.track_days ?? [],
     gym: !!answers.gym,
@@ -60,6 +66,7 @@ function fromDraft(draft: Draft): CoachProfile {
     treadmill: draft.treadmill,
     heart_rate_monitor: draft.heart_rate_monitor,
     other: txt(draft.other),
+    preferences: preferenceLines(draft.preferences),
     available_days: draft.available_days,
     track_days: draft.track_days,
   };
@@ -166,6 +173,13 @@ export function CoachProfileForm({ athleteId }: { athleteId: string }) {
           {draft.gym && (
             <Input label={t("profile.gymDetails")} value={draft.gym_details} onChange={(e) => set("gym_details", e.target.value)} maxLength={500} />
           )}
+          <Textarea
+            label={t("profile.preferences")}
+            hint={t("profile.preferencesHint")}
+            value={draft.preferences}
+            onChange={(e) => set("preferences", e.target.value)}
+            rows={3}
+          />
           <Textarea label={t("profile.other")} value={draft.other} onChange={(e) => set("other", e.target.value)} rows={2} maxLength={1000} />
         </Card>
 

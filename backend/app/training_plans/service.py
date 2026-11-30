@@ -150,6 +150,7 @@ async def _reads(
                 else None,
                 hours_per_week=plan.hours_per_week,
                 strength_goals=plan.strength_goals or [],
+                notes=plan.notes,
                 phases=phases,
                 weeks=[OutlineWeek.model_validate(w) for w in plan.weeks or []],
                 current_phase=phase_rules.current_phase(phases, today),
@@ -203,6 +204,7 @@ def _stored(payload: TrainingPlanWrite) -> dict:
         "competition_id": payload.competition_id,
         "hours_per_week": payload.hours_per_week,
         "strength_goals": payload.strength_goals,
+        "notes": payload.notes,
         "phases": [p.model_dump(mode="json", exclude_none=True) for p in payload.phases],
         "weeks": [w.model_dump(mode="json", exclude_none=True) for w in payload.weeks],
     }
@@ -230,6 +232,7 @@ def as_write(plan: TrainingPlan) -> dict:
         "competition_id": plan.competition_id,
         "hours_per_week": plan.hours_per_week,
         "strength_goals": plan.strength_goals or [],
+        "notes": plan.notes,
         "phases": plan.phases or [],
         "weeks": plan.weeks or [],
     }

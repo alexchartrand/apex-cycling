@@ -35,6 +35,10 @@ class TrainingPlan(UUIDPrimaryKeyMixin, TimestampMixin, Base):
     hours_per_week: Mapped[float | None] = mapped_column(Float, nullable=True)
     # What the plan's gym work is for (`strength_goals.py` keys), by priority.
     strength_goals: Mapped[list[str]] = mapped_column(JSON, default=list, server_default=text("'[]'"))
+    # Standing notes for this plan: constraints and preferences the athlete stated
+    # ("no runs on Mondays", "no box jumps"), which every session of it follows.
+    # Written on the plan form or by the AI coach (`save_plan_notes`).
+    notes: Mapped[str | None] = mapped_column(Text, nullable=True)
     phases: Mapped[list[dict]] = mapped_column(JSON, default=list, server_default=text("'[]'"))
     weeks: Mapped[list[dict]] = mapped_column(JSON, default=list, server_default=text("'[]'"))
     # Null once the author's account is gone, and for a plan the AI wrote.

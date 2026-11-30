@@ -1,8 +1,9 @@
 """The functions the model may call during a conversation.
 
 All are reads through the existing services (as `AI_VIEWER`, so no Strava
-data), except `save_profile`, which stores intake answers, and
-`propose_changes`, which stores a *proposal* — nothing reaches the calendar
+data), except `save_profile`, which stores intake answers and the athlete's
+lasting preferences, `save_plan_notes`, which stores what they asked for one
+plan, and `propose_changes`, which stores a *proposal* — nothing reaches the calendar
 until the athlete accepts it.
 """
 
@@ -25,6 +26,9 @@ from app.coach_ai.proposals import athlete_user, create_proposal
 from app.coach_ai.schemas import PROFILE_FIELDS, CoachProfile
 from app.db.base import utcnow
 from app.training.service import get_session_efforts
+from app.training_plans.models import TrainingPlan
+from app.training_plans.schemas import MAX_PLAN_NOTES
+from app.training_plans.service import is_locked_for_ai
 from app.training_plans.strength_goals import STRENGTH_GOALS
 from app.workouts.lifts import LIFT_KEYS
 from app.workouts.service import get_workout, list_workouts
@@ -108,9 +112,20 @@ PROFILE_TOOL = _fn(
     "lifts (list, stored as dated 1RMs: {\"lift\": key, \"one_rm_kg\"} for a known 1RM, or {\"lift\", \"kg\", \"reps\" (≤ 10), "
     "\"rir\"?} for a recent set, from which the 1RM is estimated; keys: " + ", ".join(LIFT_KEYS) + "), indoor_trainer (bool), "
     "power_meter (bool), running_km_per_week, longest_run_km, treadmill (bool), heart_rate_monitor (bool), "
-    "other (text).",
+    "other (text), preferences_add and preferences_remove (lists of short texts: the athlete's lasting likes, "
+    "dislikes and constraints across every plan, e.g. \"no Bulgarian split squats (knee)\"; the brief's "
+    "intake.preferences lists them, remove an entry by its exact text).",
     {"fields": {"type": "object"}},
     ["fields"],
+)
+
+PLAN_NOTES_TOOL = _fn(
+    "save_plan_notes",
+    "Replace the standing notes of one training plan (the brief's training_plans[].notes): what the athlete "
+    "asked for this plan only (\"no runs on Mondays\", \"no box jumps this block\"). Send the whole text, "
+    "keeping what still applies; an empty text clears them. Not for the coach's plans (locked).",
+    {"training_plan_id": {"type": "string"}, "notes": {"type": "string"}},
+    ["training_plan_id", "notes"],
 )
 
 PROPOSE_TOOL = _fn(
@@ -122,7 +137,7 @@ PROPOSE_TOOL = _fn(
     'description/workout_id/workout} | {"op":"skip","plan_id","reason"?} | {"op":"delete","plan_id","reason"?}. '
     "Every session belongs to a training plan. For a new plan give plan = "
     '{"name","sport":"cycling"|"track_cycling"|"running","start_date"?,"end_date"?,"goal_text"?,"goal_date"?,'
-    '"hours_per_week"?,"strength_goals"?:[up to 3 of ' + ", ".join(STRENGTH_GOALS) + ' by priority],"phases"?:[{"kind":"base"|"build"|"peak"|"taper"|"race"|"recovery"|"transition",'
+    '"hours_per_week"?,"notes"? (what the athlete asked for this plan only),"strength_goals"?:[up to 3 of ' + ", ".join(STRENGTH_GOALS) + ' by priority],"phases"?:[{"kind":"base"|"build"|"peak"|"taper"|"race"|"recovery"|"transition",'
     '"start","end","focus"?,"hours"?}]}; to work on an existing plan give training_plan_id instead '
     "(the brief's training_plans; a plan with by=coach can't be changed), with strength_goals (same keys) when the "
     "gym goals agreed with the athlete differ from the plan's. A create op may name another plan "
@@ -163,7 +178,7 @@ class ToolContext:
 def tools_for(ctx: ToolContext) -> list[dict]:
     tools = list(READ_TOOLS)
     if ctx.allow_profile:
-        tools.append(PROFILE_TOOL)
+        tools.extend([PROFILE_TOOL, PLAN_NOTES_TOOL])
     if ctx.allow_proposals:
         tools.append(PROPOSE_TOOL)
     return tools
@@ -270,18 +285,26 @@ async def _save_profile(ctx: ToolContext, args: dict) -> object:
     if not isinstance(fields, dict):
         return {"error": "fields must be an object"}
     fields = dict(fields)
+    if "preferences" in fields:
+        return {"error": "use preferences_add and preferences_remove, not preferences"}
+    adding = _texts(fields.pop("preferences_add", None))
+    removing = _texts(fields.pop("preferences_remove", None))
+    if adding is None or removing is None:
+        return {"error": "preferences_add and preferences_remove are lists of texts"}
     lifts = fields.pop("lifts", None)
     saved_lifts = await _save_lifts(ctx, lifts) if lifts is not None else None
     if isinstance(saved_lifts, dict) and "error" in saved_lifts:
         return saved_lifts
-    if not fields:
-        return {"saved": ["lifts"], "lifts": saved_lifts}
+    if not fields and not adding and not removing:
+        return {"saved": ["lifts"] if lifts is not None else [], "lifts": saved_lifts}
     unknown = sorted(set(fields) - set(PROFILE_FIELDS))
     row = await ctx.db.scalar(select(AiCoachProfile).where(AiCoachProfile.athlete_id == ctx.athlete.id))
     if row is None:
         row = AiCoachProfile(athlete_id=ctx.athlete.id, answers={})
         ctx.db.add(row)
     merged = {**(row.answers or {}), **{k: v for k, v in fields.items() if k in PROFILE_FIELDS}}
+    preferences, not_found = _edit_preferences(list(merged.get("preferences") or []), adding, removing)
+    merged["preferences"] = preferences
     try:
         profile = CoachProfile.model_validate(merged)
     except ValidationError as exc:
@@ -289,11 +312,62 @@ async def _save_profile(ctx: ToolContext, args: dict) -> object:
     row.answers = profile.model_dump(mode="json", exclude_none=True, exclude_defaults=True)
     row.updated_at = utcnow()
     await ctx.db.flush()
-    answer = {"saved": sorted(set(fields) - set(unknown)), "ignored": unknown, "profile": row.answers}
+    saved = sorted(set(fields) - set(unknown))
+    if adding or len(removing) > len(not_found):
+        saved.append("preferences")
+    answer: dict = {"saved": saved, "ignored": unknown, "profile": row.answers}
+    if not_found:
+        answer["preferences_not_found"] = not_found
     if saved_lifts is not None:
         answer["saved"].append("lifts")
         answer["lifts"] = saved_lifts
     return answer
+
+
+def _texts(value: object) -> list[str] | None:
+    """A list of non-blank texts (a lone string counts as one); None when it isn't one."""
+    if value is None:
+        return []
+    if isinstance(value, str):
+        value = [value]
+    if not isinstance(value, list) or not all(isinstance(v, str) for v in value):
+        return None
+    return [" ".join(v.split()) for v in value if v.strip()]
+
+
+def _edit_preferences(current: list[str], adding: list[str], removing: list[str]) -> tuple[list[str], list[str]]:
+    """Removes by text (case and spacing ignored), then appends; returns the
+    list and the removals that matched nothing."""
+
+    def key(text: str) -> str:
+        return " ".join(text.split()).casefold()
+
+    wanted_gone = {key(t): t for t in removing}
+    kept = [p for p in current if key(p) not in wanted_gone]
+    found = {key(p) for p in current}
+    not_found = [t for k, t in wanted_gone.items() if k not in found]
+    return kept + adding, not_found
+
+
+async def _save_plan_notes(ctx: ToolContext, args: dict) -> object:
+    try:
+        plan_id = uuid.UUID(str(args.get("training_plan_id", "")))
+    except ValueError:
+        return {"error": "training_plan_id must be a plan id from the brief's training_plans"}
+    notes = args.get("notes")
+    if not isinstance(notes, str):
+        return {"error": "notes must be a text"}
+    notes = notes.strip() or None
+    if notes is not None and len(notes) > MAX_PLAN_NOTES:
+        return {"error": f"notes are at most {MAX_PLAN_NOTES} characters; keep only what still applies"}
+    plan = await ctx.db.get(TrainingPlan, plan_id)
+    if plan is None or plan.athlete_id != ctx.athlete.id:
+        return {"error": f"no training plan {plan_id}"}
+    if is_locked_for_ai(plan, ctx.athlete):
+        return {"error": f"“{plan.name}” is the coach's plan and can't be changed; suggest the athlete tells their coach"}
+    plan.notes = notes
+    await ctx.db.flush()
+    return {"saved": True, "training_plan_id": str(plan.id), "notes": plan.notes}
 
 
 async def _save_lifts(ctx: ToolContext, lifts: object) -> object:
@@ -412,6 +486,8 @@ async def run_tool(ctx: ToolContext, name: str, arguments: str) -> str:
             result = await _workout(ctx, args)
         elif name == "save_profile" and ctx.allow_profile:
             result = await _save_profile(ctx, args)
+        elif name == "save_plan_notes" and ctx.allow_profile:
+            result = await _save_plan_notes(ctx, args)
         elif name == "propose_changes" and ctx.allow_proposals:
             result = await _propose(ctx, args)
         else:

@@ -138,6 +138,8 @@ export default {
     runningKmPerWeek: "Course à pied ces temps-ci (km par semaine)",
     longestRunKm: "Plus longue course récente (km)",
     other: "Autre chose que votre coach devrait savoir",
+    preferences: "Préférences",
+    preferencesHint: "Une par ligne. Votre coach IA les suit dans chaque plan et y ajoute ce que vous lui dites (exercices à éviter, jours de repos fixes…).",
     reports: "Bilan de la semaine",
     weeklyReports: "Rédigez-moi un bilan chaque semaine",
     reportDay: "Jour",

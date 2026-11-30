@@ -22,6 +22,8 @@ export interface PlanDraft {
   /** "" = none. */
   raceId: string;
   goalId: string;
+  /** Standing notes the plan's sessions follow (the AI coach reads and writes them too). */
+  notes: string;
   /** In priority order (the order they were ticked). */
   phases: PhaseDraft[];
 }
@@ -54,6 +56,7 @@ export function emptyDraft(today: string, sport: Sport = "cycling"): PlanDraft {
     hours: "",
     raceId: "",
     goalId: "",
+    notes: "",
     phases: [],
   };
 }
@@ -82,6 +85,7 @@ export function draftFrom(plan: TrainingPlan): PlanDraft {
     hours: text(plan.hours_per_week),
     raceId: plan.race?.id ?? "",
     goalId: plan.goal?.id ?? "",
+    notes: plan.notes ?? "",
     phases: plan.phases.map(phaseDraft),
   };
 }
@@ -136,6 +140,7 @@ export function draftPayload(draft: PlanDraft): TrainingPlanWrite | null {
     goal_id: draft.sport === "track_cycling" || draft.sport === "running" ? draft.goalId || null : null,
     competition_id: draft.raceId || null,
     hours_per_week: hours != null && Number.isFinite(hours) ? hours : null,
+    notes: draft.notes.trim() || null,
     phases: [...draftPhases(draft)]
       .map((p) => ({ ...p, hours: p.hours != null && Number.isFinite(p.hours) ? p.hours : null }))
       .sort((a, b) => a.start.localeCompare(b.start)),
