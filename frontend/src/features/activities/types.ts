@@ -44,7 +44,9 @@ export interface Activity {
   avg_heart_rate: number | null;
   max_heart_rate: number | null;
   avg_cadence: number | null;
+  max_cadence?: number | null;
   avg_speed_mps: number | null;
+  max_speed_mps?: number | null;
   notes: string | null;
   rpe: number | null;
   file_format: string | null;
@@ -118,6 +120,9 @@ export interface ActivityAnalysis {
   /** What the heart-rate zones are shares of. */
   hr_zone_basis?: "max_hr" | "lthr";
   best_efforts?: BestEffort[];
+  /** A ride without a cadence sensor on a known fixed gear: cadence from the recorded speed. */
+  est_avg_cadence_rpm?: number | null;
+  est_max_cadence_rpm?: number | null;
 }
 
 /** The fastest time over a standard running distance (`RUNNING_DISTANCES` keys, backend `analysis/running.py`). */
@@ -196,6 +201,9 @@ export interface PowerProfile {
   indoor_ftp_current_w?: number | null;
   /** From indoor rides, against the indoor FTP (else the regular one). */
   indoor_ftp_suggestion?: FtpSuggestion | null;
+  lthr_current?: number | null;
+  /** 95 % of the newest done 20-minute FTP test's heart rate over its best 20 minutes, when it differs from `lthr_current`. */
+  lthr_suggestion?: { lthr: number; source_plan_id: string; source_activity_id: string; source_date: string } | null;
 }
 
 export interface TrainingLoadDay {

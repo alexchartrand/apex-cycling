@@ -17,6 +17,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.activities import streams
 from app.activities.kinds import CYCLING_TYPE_VALUES, RUNNING_TYPE_VALUES, ActivityType, is_running
 from app.activities.models import Activity, ActivityBestEffort, ActivityPowerCurve, ActivitySource, ActivityStream
+from app.activities.summary import gear_cadence, peak
 from app.activities.schemas import (
     ActivityAnalysis,
     BestEffortPoint,
@@ -37,11 +38,12 @@ from app.activities.schemas import (
     WeeklyTypeLoad,
     ZoneDistribution,
 )
-from app.analysis import critical_power, metrics, running
+from app.analysis import critical_power, metrics, physics, running
 from app.athletes.models import Athlete, AthleteMetric
 from app.athletes.service import DatedValue, metrics_as_of, metrics_at
 from app.auth.models import User
 from app.clubs.models import Club
+from app.equipment.models import GearSetup
 from app.planning.models import PlannedSession, PlanStatus
 from app.training.models import TrainingEvent
 from app.workouts.schemas import ftp_test_in
@@ -139,8 +141,11 @@ def _running_tss(activity: Activity, metric_rows: Sequence[AthleteMetric], day: 
 
 def _hr_tss(activity: Activity, metric_rows: Sequence[AthleteMetric], day: date) -> float | None:
     """hrTSS from the average heart rate and the LTHR that day (the one LTHR
-    the athlete enters serves every sport), else None."""
+    the athlete enters serves every sport; without one, a share of the max HR
+    that day), else None."""
     lthr = _metric_on(metric_rows, day, "lthr")
+    if not lthr and (max_hr := _metric_on(metric_rows, day, "max_hr")):
+        lthr = max_hr * running.LTHR_FROM_MAX_HR
     if not activity.avg_heart_rate or not lthr:
         return None
     seconds = activity.moving_s or activity.elapsed_s
@@ -209,6 +214,8 @@ async def apply_recording_metrics(
     """(Re)computes everything derived from an activity's samples — power curve
     and normalized power, graded speed and best efforts — and its training
     stress, for an activity already added to the session. Doesn't commit."""
+    activity.max_speed_mps = peak(channels.get("speed_mps"))
+    activity.max_cadence = peak(channels.get("cadence"))
     power = channels.get("power_w")
     curve: dict[int, float] = {}
     if power is not None:
@@ -253,8 +260,8 @@ async def rescore(db: AsyncSession, activity: Activity) -> None:
 
 async def refresh_tss(db: AsyncSession, athlete: Athlete) -> None:
     """Re-derives training stress from the stored normalized power / graded
-    speed / average heart rate, after the athlete's FTP, threshold pace, LTHR
-    or resting heart-rate history changed. Doesn't commit."""
+    speed / average heart rate, after the athlete's FTP, threshold pace, LTHR,
+    max or resting heart-rate history changed. Doesn't commit."""
     rows = await _metric_rows(db, athlete.id)
     zone = await athlete_timezone(db, athlete)
     scored = await db.scalars(
@@ -437,6 +444,20 @@ class _FtpTestResult:
     activity_id: uuid.UUID
     day: date
     indoor: bool
+    # A 20-minute test's LTHR (`running.lthr_from_ride_test`).
+    lthr: float | None = None
+
+
+async def _ride_test_lthr(db: AsyncSession, ride: Activity) -> float | None:
+    stream = await db.get(ActivityStream, ride.id)
+    if stream is None or stream.power_w is None or stream.heart_rate is None:
+        return None
+    return await asyncio.to_thread(
+        running.lthr_from_ride_test,
+        streams.unpack("time_s", stream.time_s),
+        streams.unpack("power_w", stream.power_w),
+        streams.unpack("heart_rate", stream.heart_rate),
+    )
 
 
 async def _test_recording(db: AsyncSession, conditions: list, plan: PlannedSession) -> Activity | None:
@@ -496,6 +517,7 @@ async def _ftp_tests(db: AsyncSession, athlete: Athlete, viewer: User, since: da
                     activity_id=ride.id,
                     day=plan.planned_date,
                     indoor=is_indoor_ride(ride.activity_type),
+                    lthr=await _ride_test_lthr(db, ride) if protocol == "20min" else None,
                 )
             )
     return results
@@ -562,7 +584,10 @@ async def power_profile(db: AsyncSession, athlete: Athlete, viewer: User, *, day
     values = await metrics_at(db, athlete.id, today)
     current_w = float(values["ftp_w"].value) if values["ftp_w"] is not None else None
     indoor_w = float(values["indoor_ftp_w"].value) if values["indoor_ftp_w"] is not None else None
+    current_lthr = int(values["lthr"].value) if values["lthr"] is not None else None
     return PowerProfile(
+        lthr_current=current_lthr,
+        lthr_suggestion=_lthr_suggestion(tests, current_lthr),
         days=days,
         critical_power=CriticalPowerRead(
             cp_w=fit.cp_w, w_prime_j=fit.w_prime_j, r_squared=fit.r_squared, points=fit.points
@@ -693,9 +718,12 @@ def _threshold_suggestion(
     )
 
 
-def _lthr_suggestion(tests: Sequence[_ThresholdTestResult], current: float | None) -> LthrSuggestion | None:
-    """The newest 30-minute test's heart rate over its best 20 minutes (tests
-    are in date order), unless within a couple of percent of `current`. The
+def _lthr_suggestion(
+    tests: Sequence[_ThresholdTestResult] | Sequence[_FtpTestResult], current: float | None
+) -> LthrSuggestion | None:
+    """The LTHR of the newest test that gives one (a running 30-minute test, a
+    cycling 20-minute FTP test; tests are in date order), unless within a
+    couple of percent of `current`. The
     newest, not the highest: a higher LTHR isn't a better one."""
     test = next((test for test in reversed(tests) if test.lthr is not None), None)
     if test is None or not running.worth_suggesting(test.lthr, current):
@@ -758,7 +786,7 @@ async def analyze_activity(db: AsyncSession, athlete: Athlete, activity: Activit
 
     stream = await db.get(ActivityStream, activity.id)
     power_zones = hr_zones = pace_zones = None
-    work_kj = None
+    work_kj = est_avg_cadence = est_max_cadence = None
     if stream is not None:
         time_s = streams.unpack("time_s", stream.time_s)
         if stream.power_w is not None:
@@ -780,6 +808,11 @@ async def analyze_activity(db: AsyncSession, athlete: Athlete, activity: Activit
             limits = running.pace_zone_limits(running.pace_to_speed(threshold_pace))
             pace_zones = ZoneDistribution(
                 limits=limits, seconds=metrics.time_in_zones(running.moving_series(time_s, gap), limits)
+            )
+
+        if stream.speed_mps is not None and (development := await _gear_development(db, activity)):
+            est_avg_cadence, est_max_cadence = gear_cadence(
+                time_s, streams.unpack("speed_mps", stream.speed_mps), development
             )
 
     normalized, average = activity.normalized_power_w, activity.avg_power_w
@@ -815,4 +848,22 @@ async def analyze_activity(db: AsyncSession, athlete: Athlete, activity: Activit
         power_zones=power_zones,
         hr_zones=hr_zones,
         power_curve=[CurvePoint(duration_s=c.duration_s, power_w=c.power_w) for c in curve],
+        est_avg_cadence_rpm=est_avg_cadence,
+        est_max_cadence_rpm=est_max_cadence,
     )
+
+
+async def _gear_development(db: AsyncSession, activity: Activity) -> float | None:
+    """Metres per pedal turn of the fixed gear a ride without a cadence sensor
+    was ridden on: its own gear, else its sqorz session's. None for anything
+    but a ride, or when the recording measured cadence."""
+    if activity.activity_type not in CYCLING_TYPE_VALUES or activity.avg_cadence is not None:
+        return None
+    gear_id = activity.gear_setup_id
+    if gear_id is None and activity.training_event_id is not None:
+        event = await db.get(TrainingEvent, activity.training_event_id)
+        gear_id = event.gear_setup_id if event is not None else None
+    gear = await db.get(GearSetup, gear_id) if gear_id is not None else None
+    if gear is None:
+        return None
+    return physics.development_m(gear.chainring_teeth, gear.cog_teeth, gear.rollout_mm / 1000)

@@ -257,6 +257,7 @@ async def power_summary(db: AsyncSession, athlete: Athlete, *, days: int = 150) 
         "indoor_ftp_suggestion_w": _round(profile.indoor_ftp_suggestion.ftp_w)
         if profile.indoor_ftp_suggestion
         else None,
+        "lthr_suggestion": profile.lthr_suggestion.lthr if profile.lthr_suggestion else None,
     }
 
 

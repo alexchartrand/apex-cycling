@@ -37,7 +37,9 @@ class ActivityRead(BaseModel):
     avg_heart_rate: float | None
     max_heart_rate: float | None
     avg_cadence: float | None
+    max_cadence: float | None = None
     avg_speed_mps: float | None
+    max_speed_mps: float | None = None
     notes: str | None
     rpe: int | None
     file_format: str | None
@@ -133,8 +135,9 @@ class ThresholdPaceSuggestion(BaseModel):
 
 
 class LthrSuggestion(BaseModel):
-    """The threshold heart rate a done 30-minute running test gives: its
-    average heart rate over the best 20 minutes (Friel)."""
+    """The threshold heart rate a done test gives: a 30-minute running test's
+    average heart rate over its best 20 minutes (Friel), or 95 % of a cycling
+    20-minute FTP test's over its best 20 minutes of power."""
 
     lthr: int
     source_plan_id: uuid.UUID
@@ -180,6 +183,10 @@ class PowerProfile(BaseModel):
     # suggestion from indoor rides, against it (else against the regular FTP).
     indoor_ftp_current_w: float | None = None
     indoor_ftp_suggestion: FtpSuggestion | None = None
+    # The LTHR in force and the one the newest done 20-minute FTP test in the
+    # window gives, when it differs from it by more than a couple of percent.
+    lthr_current: int | None = None
+    lthr_suggestion: LthrSuggestion | None = None
 
 
 class TrainingLoadDay(BaseModel):
@@ -295,3 +302,7 @@ class ActivityAnalysis(BaseModel):
     pace_zones: ZoneDistribution | None = None
     hr_zone_basis: str = "max_hr"
     best_efforts: list[BestEffortRead] = []
+    # A ride without a cadence sensor on a known fixed gear (its own, else its
+    # sqorz session's): cadence worked out from the recorded speed.
+    est_avg_cadence_rpm: float | None = None
+    est_max_cadence_rpm: float | None = None

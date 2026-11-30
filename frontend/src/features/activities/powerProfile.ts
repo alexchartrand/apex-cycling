@@ -6,8 +6,11 @@ export const PROFILE_DAYS = 150;
 /** Which FTP a suggestion is for: the regular one or the one on a trainer. */
 export type FtpKind = "ftp" | "indoor";
 
-const dismissedKey = (athleteId: string, kind: FtpKind) =>
-  `${kind === "indoor" ? "indoor-" : ""}ftp-suggestion-dismissed:${athleteId}`;
+/** What a dismissable suggestion is for: an FTP, or the LTHR a 20-minute test gives. */
+export type SuggestionKind = FtpKind | "lthr";
+
+const dismissedKey = (athleteId: string, kind: SuggestionKind) =>
+  kind === "lthr" ? `lthr-suggestion-dismissed:${athleteId}` : `${kind === "indoor" ? "indoor-" : ""}ftp-suggestion-dismissed:${athleteId}`;
 
 export function ftpSuggestion(profile: PowerProfile | undefined, kind: FtpKind = "ftp"): FtpSuggestion | null {
   return (kind === "indoor" ? profile?.indoor_ftp_suggestion : profile?.ftp_suggestion) ?? null;
@@ -25,8 +28,8 @@ export function suggestedFtp(profile: PowerProfile | undefined, kind: FtpKind = 
   return suggestion ? Math.round(suggestion.ftp_w) : null;
 }
 
-/** "Not now" is remembered per rider, per kind and per value, so a changed suggestion asks again. */
-export function isDismissed(athleteId: string, watts: number, kind: FtpKind = "ftp"): boolean {
+/** "Not now" is remembered per rider, per kind and per value (watts, or bpm for the LTHR), so a changed suggestion asks again. */
+export function isDismissed(athleteId: string, watts: number, kind: SuggestionKind = "ftp"): boolean {
   try {
     return localStorage.getItem(dismissedKey(athleteId, kind)) === String(watts);
   } catch {
@@ -34,7 +37,7 @@ export function isDismissed(athleteId: string, watts: number, kind: FtpKind = "f
   }
 }
 
-export function dismiss(athleteId: string, watts: number, kind: FtpKind = "ftp"): void {
+export function dismiss(athleteId: string, watts: number, kind: SuggestionKind = "ftp"): void {
   try {
     localStorage.setItem(dismissedKey(athleteId, kind), String(watts));
   } catch {

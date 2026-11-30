@@ -65,6 +65,22 @@ describe("PowerProfileCard", () => {
     });
   });
 
+  it("offers the LTHR a 20-minute test gives and saves it as today's value", async () => {
+    current = {
+      ...profile,
+      ftp_suggestion: null,
+      lthr_current: null,
+      lthr_suggestion: { lthr: 171, source_plan_id: "p1", source_activity_id: "act1", source_date: "2026-11-20" },
+    };
+    renderCard();
+    await userEvent.click(await screen.findByRole("button", { name: /171/ }));
+    await waitFor(() => {
+      const post = fetchMock.mock.calls.find(([url, init]) => String(url).endsWith("/metrics") && init?.method === "POST");
+      expect(post).toBeDefined();
+      expect(JSON.parse(post![1].body)).toMatchObject({ lthr: 171 });
+    });
+  });
+
   it("stops asking once dismissed", async () => {
     renderCard();
     await userEvent.click(await screen.findByRole("button", { name: /not now|pas maintenant/i }));

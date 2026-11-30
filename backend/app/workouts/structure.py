@@ -21,6 +21,7 @@ from collections.abc import Iterator, Sequence
 from dataclasses import dataclass
 
 from app.analysis.metrics import srpe_training_stress, training_stress_score
+from app.analysis.running import LTHR_FROM_MAX_HR
 from app.training.distances import STANDARD_EVENTS_BY_KEY
 from app.workouts.schemas import (
     InnerRepeat,
@@ -39,8 +40,6 @@ EASY_SPEED_MPS = 10.0
 # threshold speed, anything else (warm-up, recovery, easy) at this share of it.
 DEFAULT_THRESHOLD_PACE_S_PER_KM = 300.0
 EASY_RUN_SHARE = 0.78
-# Without an LTHR, it is about this share of max HR.
-LTHR_FROM_MAX_HR = 0.9
 # What an open step (ends on the lap button) counts for where a step needs
 # a length — Intervals.icu, trainer files.
 OPEN_STEP_S = 60

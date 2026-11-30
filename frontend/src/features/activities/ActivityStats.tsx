@@ -61,7 +61,17 @@ export function ActivityStats({ activity, analysis }: { activity: Activity; anal
       );
     }
   } else if (speed != null) {
-    add("speed", <StatTile label={t("activity.stats.avgSpeed")} icon={<Gauge aria-hidden />} value={fmt.number(speed, 1)} unit="km/h" />);
+    const maxSpeed = mpsToKmh(activity.max_speed_mps);
+    add(
+      "speed",
+      <StatTile
+        label={t("activity.stats.avgSpeed")}
+        icon={<Gauge aria-hidden />}
+        value={fmt.number(speed, 1)}
+        unit="km/h"
+        hint={maxSpeed != null ? `${t("activity.stats.maxSpeed")} ${fmt.number(maxSpeed, 1)}` : undefined}
+      />,
+    );
   }
   if (features.elevation && activity.elevation_gain_m != null && activity.elevation_gain_m >= 1) {
     add("elevation", <StatTile label={t("activity.stats.elevation")} icon={<Mountain aria-hidden />} value={fmt.number(activity.elevation_gain_m, 0)} unit="m" />);
@@ -117,6 +127,10 @@ export function ActivityStats({ activity, analysis }: { activity: Activity; anal
       />,
     );
   }
+  // A ride (or gym session) without power is scored on its heart rate: the power block above didn't show it.
+  if (!features.running && !(activity.has_power && features.power) && activity.tss != null) {
+    add("hrtss", <StatTile label={t("activity.stats.tss")} icon={<Timer aria-hidden />} tone="highlight" value={fmt.number(activity.tss, 0)} hint="hrTSS" />);
+  }
   if (activity.has_cadence && activity.avg_cadence != null) {
     add(
       "cadence",
@@ -125,6 +139,19 @@ export function ActivityStats({ activity, analysis }: { activity: Activity; anal
         icon={<ActivityIcon aria-hidden />}
         value={fmt.number(activity.avg_cadence, 0)}
         unit={features.running ? "spm" : "rpm"}
+        hint={activity.max_cadence != null ? `${t("activity.stats.maxCadence")} ${fmt.number(activity.max_cadence, 0)}` : undefined}
+      />,
+    );
+  } else if (analysis?.est_avg_cadence_rpm != null) {
+    const max = analysis.est_max_cadence_rpm;
+    add(
+      "cadence",
+      <StatTile
+        label={t("activity.stats.estCadence")}
+        icon={<ActivityIcon aria-hidden />}
+        value={fmt.number(analysis.est_avg_cadence_rpm, 0)}
+        unit="rpm"
+        hint={max != null ? `${t("activity.stats.maxCadence")} ${fmt.number(max, 0)}` : undefined}
       />,
     );
   }

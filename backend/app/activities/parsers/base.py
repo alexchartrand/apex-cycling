@@ -37,6 +37,19 @@ CHANNELS = (
 # per-leg and doubled; one already in steps/min (some apps) is left alone.
 _PER_LEG_CADENCE_BELOW = 120
 
+# GPS: a fix implying a jump faster than this from the last kept one is a
+# glitch (multipath, a bad first fix) and adds no distance. After this many
+# rejected fixes in a row the trace is trusted again from where it is now
+# (the receiver really moved — a lost signal regained far away), without
+# counting the jump.
+MAX_GPS_SPEED_MPS = 35.0
+MAX_REJECTED_FIXES = 5
+# Speed derived from distance spans at least this much time on each side of
+# the sample, so the metre-scale jitter between 1 Hz fixes doesn't read as
+# bursts of speed; never across a pause.
+SPEED_HALF_WINDOW_S = 2.0
+PAUSE_GAP_S = 10.0
+
 # A day and a half of 1 Hz recording. Stops a crafted file from allocating
 # arrays without bound; no real ride comes close.
 MAX_SAMPLES = 130_000
@@ -149,22 +162,69 @@ def steps_per_minute(cadence: list[float | None]) -> list[float | None]:
 
 
 def _distance_from_positions(samples: list[Sample]) -> None:
+    """Cumulative distance along the kept fixes. A rejected fix (and a sample
+    without a position) gets the distance interpolated in time between the kept
+    fixes around it, so a glitch reads as steady riding rather than a stop."""
+    kept: list[tuple[int, float]] = []  # (sample index, distance there)
     total = 0.0
-    previous: Sample | None = None
-    for sample in samples:
-        if sample.latitude is not None and sample.longitude is not None:
-            if previous is not None:
-                total += _haversine_m(previous.latitude, previous.longitude, sample.latitude, sample.longitude)
-            previous = sample
-        sample.distance_m = total
+    anchor: Sample | None = None
+    rejected = 0
+    for i, sample in enumerate(samples):
+        if sample.latitude is None or sample.longitude is None:
+            continue
+        if anchor is not None:
+            step = _haversine_m(anchor.latitude, anchor.longitude, sample.latitude, sample.longitude)
+            seconds = (_as_utc(sample.time) - _as_utc(anchor.time)).total_seconds()
+            if step > MAX_GPS_SPEED_MPS * seconds:
+                rejected += 1
+                if rejected < MAX_REJECTED_FIXES:
+                    continue
+                step = 0.0  # trusted again from here, the jump itself not counted
+            total += step
+        anchor, rejected = sample, 0
+        kept.append((i, total))
+
+    if not kept:
+        return
+    times = [(_as_utc(s.time) - _as_utc(samples[0].time)).total_seconds() for s in samples]
+    k = 0
+    for i, sample in enumerate(samples):
+        while k + 1 < len(kept) and kept[k + 1][0] <= i:
+            k += 1
+        i0, d0 = kept[k]
+        if i <= i0 or k + 1 == len(kept):
+            sample.distance_m = d0 if i >= i0 else 0.0
+        else:
+            i1, d1 = kept[k + 1]
+            sample.distance_m = d0 + (d1 - d0) * (times[i] - times[i0]) / (times[i1] - times[i0])
 
 
 def _speed_from_distance(samples: list[Sample], time_s: list[float]) -> None:
-    for i in range(1, len(samples)):
-        before, after = samples[i - 1].distance_m, samples[i].distance_m
-        if before is not None and after is not None:
-            speed = (after - before) / (time_s[i] - time_s[i - 1])
-            samples[i].speed_mps = speed if speed >= 0 else None
+    """Speed over a window of about `2 × SPEED_HALF_WINDOW_S` centred on each
+    sample, kept inside the stretch of recording between pauses."""
+    count = len(samples)
+    # First and last index of the pause-free stretch each sample belongs to.
+    stretch_start = [0] * count
+    for i in range(1, count):
+        stretch_start[i] = i if time_s[i] - time_s[i - 1] > PAUSE_GAP_S else stretch_start[i - 1]
+    stretch_end = [count - 1] * count
+    for i in range(count - 2, -1, -1):
+        stretch_end[i] = i if time_s[i + 1] - time_s[i] > PAUSE_GAP_S else stretch_end[i + 1]
+
+    before = after = 0
+    for i in range(count):
+        # Both ends only move forward: linear overall.
+        before = max(before, stretch_start[i])
+        while before + 1 <= i and time_s[i] - time_s[before + 1] >= SPEED_HALF_WINDOW_S:
+            before += 1
+        after = max(after, i)
+        while after < stretch_end[i] and time_s[after] - time_s[i] < SPEED_HALF_WINDOW_S:
+            after += 1
+        low, high = samples[before].distance_m, samples[after].distance_m
+        if before == after or low is None or high is None:
+            continue
+        speed = (high - low) / (time_s[after] - time_s[before])
+        samples[i].speed_mps = speed if speed >= 0 else None
 
 
 def detect_format(content: bytes) -> str | None:

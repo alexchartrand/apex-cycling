@@ -89,6 +89,82 @@ async def test_an_activity_without_power_has_no_curve(client, db_session):
         assert (await session.scalars(select(ActivityPowerCurve))).all() == []
 
 
+async def test_import_stores_the_maximum_speed_and_cadence(client):
+    athlete_id = await _rider(client)
+    records = [{"t": t, "speed": 15.5 if t == 30 else 10.0, "cadence": 0 if t < 5 else 120 if t == 40 else 95} for t in range(60)]
+    (result,) = await _post_upload(client, athlete_id, build_fit(START, records))
+
+    assert result["activity"]["max_speed_mps"] == pytest.approx(15.5)
+    assert result["activity"]["max_cadence"] == 120
+
+
+async def test_a_cadence_channel_of_zeros_is_no_cadence(client):
+    """A head unit with no cadence sensor paired writes 0 rpm all along."""
+    athlete_id = await _rider(client)
+    records = [{"t": t, "speed": 10.0, "cadence": 0} for t in range(60)]
+    (result,) = await _post_upload(client, athlete_id, build_fit(START, records))
+    assert result["activity"]["avg_cadence"] is None
+    assert result["activity"]["max_cadence"] is None
+
+
+async def test_a_ride_without_a_cadence_sensor_gets_its_cadence_from_its_gear(client):
+    athlete_id = await _rider(client)
+    # 10 m/s with one 14 m/s second, standing still for the first 5 s.
+    records = [{"t": t, "speed": 0.0 if t < 5 else 14.0 if t == 30 else 10.0, "cadence": 0} for t in range(61)]
+    (result,) = await _post_upload(client, athlete_id, build_fit(START, records))
+    activity_id = result["activity"]["id"]
+    analysis_url = f"/athletes/{athlete_id}/activities/{activity_id}/analysis"
+    assert (await client.get(analysis_url)).json()["est_avg_cadence_rpm"] is None  # no gear yet
+
+    bike = (await client.post(f"/athletes/{athlete_id}/bikes", json={"name": "Track bike"})).json()
+    gear = (
+        await client.post(
+            f"/athletes/{athlete_id}/bikes/{bike['id']}/gears",
+            json={"chainring_teeth": 50, "cog_teeth": 15, "rollout_mm": 2100},  # 7 m a turn
+        )
+    ).json()
+    await client.put(f"/athletes/{athlete_id}/activities/{activity_id}/gear", json={"gear_setup_id": gear["id"]})
+
+    analysis = (await client.get(analysis_url)).json()
+    assert analysis["est_max_cadence_rpm"] == pytest.approx(14 / 7 * 60)
+    # The standing start doesn't count; one second in 56 is faster.
+    assert analysis["est_avg_cadence_rpm"] == pytest.approx((55 * 10 + 14) / 56 / 7 * 60, rel=1e-3)
+
+
+async def test_a_measured_cadence_is_never_replaced_by_the_gear(client):
+    athlete_id = await _rider(client)
+    records = [{"t": t, "speed": 10.0, "cadence": 90} for t in range(60)]
+    (result,) = await _post_upload(client, athlete_id, build_fit(START, records))
+    activity_id = result["activity"]["id"]
+    bike = (await client.post(f"/athletes/{athlete_id}/bikes", json={"name": "Track bike"})).json()
+    gear = (
+        await client.post(
+            f"/athletes/{athlete_id}/bikes/{bike['id']}/gears",
+            json={"chainring_teeth": 50, "cog_teeth": 15, "rollout_mm": 2100},
+        )
+    ).json()
+    await client.put(f"/athletes/{athlete_id}/activities/{activity_id}/gear", json={"gear_setup_id": gear["id"]})
+    analysis = (await client.get(f"/athletes/{athlete_id}/activities/{activity_id}/analysis")).json()
+    assert analysis["est_avg_cadence_rpm"] is None and analysis["est_max_cadence_rpm"] is None
+
+
+async def test_without_power_or_lthr_a_ride_is_scored_on_its_heart_rate_against_max_hr(client):
+    athlete_id = await _rider(client)
+    records = [{"t": t, "heart_rate": 180} for t in range(3601)]
+    (result,) = await _post_upload(client, athlete_id, build_fit(START, records))
+    assert result["activity"]["tss"] is None  # nothing to score it against
+
+    # LTHR taken as 90 % of max HR = 180: an hour at it is 100.
+    await client.post(f"/athletes/{athlete_id}/metrics", json={"effective_date": "2026-01-01", "max_hr": 200, "resting_hr": 50})
+    (activity,) = (await client.get(f"/athletes/{athlete_id}/activities")).json()
+    assert activity["tss"] == pytest.approx(100, rel=1e-2)
+
+    # An entered LTHR wins.
+    await client.post(f"/athletes/{athlete_id}/metrics", json={"effective_date": "2026-01-01", "lthr": 170})
+    (activity,) = (await client.get(f"/athletes/{athlete_id}/activities")).json()
+    assert activity["tss"] == pytest.approx(((180 - 50) / (170 - 50)) ** 2 * 100, rel=1e-2)
+
+
 async def test_tss_follows_the_ftp_in_force_on_the_day(client):
     athlete_id = await _rider(client)
     await client.post(f"/athletes/{athlete_id}/metrics", json={"effective_date": "2026-05-01", "ftp_w": 250})

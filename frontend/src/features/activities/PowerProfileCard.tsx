@@ -47,6 +47,7 @@ export function PowerProfileCard({ athleteId }: { athleteId: string }) {
       {canEdit && (["ftp", "indoor"] as const).map((kind) => (
         <FtpSuggestionPrompt key={kind} athleteId={athleteId} profile={profile.data} kind={kind} />
       ))}
+      {canEdit && <LthrSuggestionPrompt athleteId={athleteId} profile={profile.data} />}
 
       {fit ? (
         <>
@@ -146,6 +147,58 @@ function FtpSuggestionPrompt({ athleteId, profile, kind }: { athleteId: string; 
           variant="ghost"
           onClick={() => {
             dismiss(athleteId, watts, kind);
+            rerender((n) => n + 1);
+          }}
+        >
+          {t("profile.notNow")}
+        </Button>
+      </div>
+    </div>
+  );
+}
+
+/** The LTHR a done 20-minute FTP test gives (95 % of its heart rate over the best 20 minutes of power). */
+function LthrSuggestionPrompt({ athleteId, profile }: { athleteId: string; profile: PowerProfile }) {
+  const { t } = useTranslation("activities");
+  const fmt = useFormat();
+  const { toast } = useToast();
+  const queryClient = useQueryClient();
+  const record = useRecordMetrics(athleteId);
+  const [, rerender] = useState(0);
+
+  const suggestion = profile.lthr_suggestion;
+  if (!suggestion || isDismissed(athleteId, suggestion.lthr, "lthr")) return null;
+  const bpm = suggestion.lthr;
+  const current = profile.lthr_current ?? null;
+
+  async function applySuggestion() {
+    try {
+      await record.mutateAsync({ effective_date: localIsoDate(), lthr: bpm });
+      // The LTHR scores rides without power and runs by heart rate.
+      for (const key of ["power-profile", "running-profile", "training-load", "activity-analysis", "activities"]) {
+        await queryClient.invalidateQueries({ queryKey: [key] });
+      }
+      toast({ title: t("profile.lthrUpdated", { bpm }), tone: "success" });
+    } catch (error) {
+      toast({ title: errorMessage(error), tone: "error" });
+    }
+  }
+
+  return (
+    <div className="power-profile__suggestion" role="status">
+      <p>
+        {current == null ? t("profile.lthrSuggestNone", { bpm }) : t("profile.lthrSuggest", { bpm, current: fmt.number(current, 0) })}{" "}
+        <span className="power-profile__basis">{t("profile.lthrBasis", { date: fmt.date(suggestion.source_date, "medium") })}</span>
+      </p>
+      <div className="power-profile__actions">
+        <Button size="sm" onClick={applySuggestion} loading={record.isPending}>
+          {t("profile.lthrUpdate", { bpm })}
+        </Button>
+        <Button
+          size="sm"
+          variant="ghost"
+          onClick={() => {
+            dismiss(athleteId, bpm, "lthr");
             rerender((n) => n + 1);
           }}
         >

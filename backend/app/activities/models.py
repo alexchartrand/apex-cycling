@@ -105,7 +105,9 @@ class Activity(UUIDPrimaryKeyMixin, TimestampMixin, Base):
     avg_heart_rate: Mapped[float | None] = mapped_column(Float, nullable=True)
     max_heart_rate: Mapped[float | None] = mapped_column(Float, nullable=True)
     avg_cadence: Mapped[float | None] = mapped_column(Float, nullable=True)
+    max_cadence: Mapped[float | None] = mapped_column(Float, nullable=True)
     avg_speed_mps: Mapped[float | None] = mapped_column(Float, nullable=True)
+    max_speed_mps: Mapped[float | None] = mapped_column(Float, nullable=True)
 
     # The athlete's own notes. RPE (1-10) stands in for power when there is none:
     # the training load falls back to duration x effort (analysis/metrics.py).

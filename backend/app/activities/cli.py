@@ -2,8 +2,9 @@
 
     python -m app.activities.cli recompute-metrics [--athlete ATHLETE_ID]
 
-Rebuilds the power curve, normalized power, graded speed, best efforts and
-training stress of every activity with stored samples (or just one athlete's),
+Rebuilds the power curve, normalized power, graded speed, best efforts,
+maximum speed/cadence and training stress of every activity with stored
+samples (or just one athlete's),
 and re-scores those without (summaries: heart rate or RPE).
 Metrics are computed on import and TSS follows FTP / threshold-pace / LTHR
 changes by itself, so this is for backfilling after a change to how they are

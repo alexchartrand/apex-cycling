@@ -284,3 +284,49 @@ async def test_an_ftp_test_is_for_a_ride(client):
     run = {"planned_date": "2026-12-01", "title": "Run", "targets": [], "sport": "running",
            "workout": [{"duration_s": 1200, "rpe": 9, "test": "20min"}]}  # fmt: skip
     assert (await client.post(f"/athletes/{athlete_id}/planned-sessions", json=run)).status_code == 422
+
+
+async def test_a_20_minute_test_suggests_an_lthr_from_its_heart_rate(client):
+    await _signup(client, "rider@example.com")
+    athlete_id = (await client.get("/athletes/me")).json()["id"]
+    # 10 min easy at 120 bpm, then the 20 minutes at 300 W and 180 bpm.
+    records = [
+        {"t": t, "power": 150 if t < 600 else 300, "heart_rate": 120 if t < 600 else 180, "speed": 10.0, "distance": 10.0 * t}
+        for t in range(1800)
+    ]
+    start = datetime.now(timezone.utc) - timedelta(days=5)
+    created = await client.post(
+        f"/athletes/{athlete_id}/activities/upload",
+        files=[("files", ("ride.fit", build_fit(start, records), "application/octet-stream"))],
+    )
+    ride = created.json()[0]["activity"]["id"]
+    url = f"/athletes/{athlete_id}/power-profile"
+    assert (await client.get(url)).json()["lthr_suggestion"] is None  # only a test says what the LTHR is
+
+    plan_id = await _done_test(client, athlete_id, 5, [{"duration_s": 1200, "rpe": 9, "test": "20min"}], ride)
+    profile = (await client.get(url)).json()
+    assert profile["lthr_current"] is None
+    assert profile["lthr_suggestion"] == {
+        "lthr": 171,  # 95 % of 180
+        "source_plan_id": plan_id,
+        "source_activity_id": ride,
+        "source_date": start.date().isoformat(),
+    }
+
+    await client.post(f"/athletes/{athlete_id}/metrics", json={"effective_date": "2026-01-01", "lthr": 170})
+    profile = (await client.get(url)).json()
+    assert profile["lthr_current"] == 170 and profile["lthr_suggestion"] is None  # within 2 %
+
+
+async def test_a_ramp_test_says_nothing_of_the_lthr(client):
+    await _signup(client, "rider@example.com")
+    athlete_id = (await client.get("/athletes/me")).json()["id"]
+    start = datetime.now(timezone.utc) - timedelta(days=5)
+    records = [{"t": t, "power": 150 + t // 60 * 20, "heart_rate": 120 + t // 60 * 4, "speed": 10.0} for t in range(1500)]
+    created = await client.post(
+        f"/athletes/{athlete_id}/activities/upload",
+        files=[("files", ("ride.fit", build_fit(start, records), "application/octet-stream"))],
+    )
+    ride = created.json()[0]["activity"]["id"]
+    await _done_test(client, athlete_id, 5, [{"duration_s": 60, "power": {"unit": "watts", "low": 150}, "test": "ramp"}], ride)
+    assert (await client.get(f"/athletes/{athlete_id}/power-profile")).json()["lthr_suggestion"] is None

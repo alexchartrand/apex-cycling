@@ -1,10 +1,10 @@
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
 from pathlib import Path
 
 import pytest
 
 from app.activities.parsers import ActivityParseError, parse_activity_file
-from app.activities.parsers.base import MAX_SAMPLES, detect_format
+from app.activities.parsers.base import MAX_SAMPLES, Sample, build_activity, detect_format
 from app.activities.summary import elevation_gain, summarize
 from tests.fit_builder import build_fit
 
@@ -146,6 +146,43 @@ def test_gpx_derives_distance_and_speed_from_positions():
     # 0.001 degrees of latitude is 111.2 m.
     assert parsed.channels["distance_m"] == pytest.approx([0, 111.19, 222.39], abs=0.1)
     assert parsed.channels["speed_mps"][1:] == pytest.approx([11.119, 11.119], abs=0.01)
+
+
+# 10 m/s due north, one fix a second: 0.0000899° of latitude ≈ 10 m.
+_STEP_DEG = 10 / 111_195
+
+
+def _track(latitudes: list[float]) -> list[Sample]:
+    return [Sample(time=START + timedelta(seconds=t), latitude=lat, longitude=-71.0) for t, lat in enumerate(latitudes)]
+
+
+def test_a_gps_spike_adds_no_distance_nor_speed():
+    latitudes = [46.0 + t * _STEP_DEG for t in range(20)]
+    latitudes[10] += 0.01  # one fix 1.1 km off, then back on the road
+    parsed = build_activity(_track(latitudes))
+
+    assert parsed.channels["distance_m"][-1] == pytest.approx(190, abs=0.5)
+    assert max(parsed.channels["speed_mps"]) == pytest.approx(10, abs=0.1)
+
+
+def test_a_trace_that_stays_away_is_trusted_again_without_the_jump():
+    # The signal comes back 2 km further on (a tunnel): the jump isn't ridden
+    # distance, but the riding after it is.
+    latitudes = [46.0 + t * _STEP_DEG for t in range(10)] + [46.02 + t * _STEP_DEG for t in range(10)]
+    parsed = build_activity(_track(latitudes))
+
+    distance = parsed.channels["distance_m"]
+    assert distance[9] == pytest.approx(90, abs=0.5)
+    assert distance[-1] - distance[14] == pytest.approx(50, abs=0.5)  # counted again from the 5th rejected fix
+    assert max(parsed.channels["speed_mps"]) < 15
+
+
+def test_speed_from_positions_smooths_fix_jitter():
+    # Fixes alternately 3 m short and long of a steady 10 m/s.
+    latitudes = [46.0 + (t * 10 + (3 if t % 2 else -3)) / 111_195 for t in range(30)]
+    parsed = build_activity(_track(latitudes))
+
+    assert max(parsed.channels["speed_mps"]) < 12.5  # 16 m/s from one fix to the next
 
 
 def test_gpx_without_timestamps_is_rejected():

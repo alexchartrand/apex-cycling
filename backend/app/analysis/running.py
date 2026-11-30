@@ -153,6 +153,9 @@ def graded_speed(time_s: Sequence[float], gap: Sequence[float | None]) -> Graded
 # --- load ---------------------------------------------------------------------
 
 DEFAULT_RESTING_HR = 60.0
+# Without an entered LTHR, it is taken as about this share of max HR (heart-rate
+# TSS and workout estimates).
+LTHR_FROM_MAX_HR = 0.9
 
 
 def pace_to_speed(seconds_per_km: float) -> float:
@@ -381,6 +384,24 @@ def best_test_window(
         if len(beats) >= MIN_HR_COVERAGE * window_s:
             avg_hr = sum(beats) / len(beats)
     return TestWindow(best / window_s, avg_hr)
+
+
+# A cycling 20-minute FTP test's average heart rate runs a little above
+# threshold (20 min is shorter than the hour LTHR stands for): its LTHR is
+# this share of it.
+LTHR_FROM_20MIN_TEST_HR = 0.95
+
+
+def lthr_from_ride_test(
+    time_s: Sequence[float], power: Sequence[float | None], heart_rate: Sequence[float | None]
+) -> float | None:
+    """The LTHR a cycling 20-minute FTP test gives: 95 % of the average heart
+    rate over the ride's best `TEST_WINDOW_S` of power. None without enough
+    heart-rate readings in it."""
+    window = best_test_window(time_s, power, heart_rate)
+    if window is None or window.avg_heart_rate is None:
+        return None
+    return window.avg_heart_rate * LTHR_FROM_20MIN_TEST_HR
 
 
 def threshold_from_test(

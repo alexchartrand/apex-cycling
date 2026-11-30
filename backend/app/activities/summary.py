@@ -1,5 +1,6 @@
 """Headline numbers of a parsed activity — pure functions."""
 
+from collections.abc import Sequence
 from dataclasses import dataclass
 
 from app.activities.parsers.base import ParsedActivity
@@ -42,9 +43,33 @@ def _weighted_mean(values: list[float | None], weights: list[float], *, skip_zer
     return sum(v * w for v, w in pairs) / total if total else None
 
 
-def _max(values: list[float | None]) -> float | None:
+def _max(values: Sequence[float | None]) -> float | None:
     present = [v for v in values if v is not None]
     return max(present) if present else None
+
+
+def peak(values: Sequence[float | None] | None) -> float | None:
+    """The highest reading of a channel; None when the file doesn't carry it
+    or only ever reads 0 (a head unit with no cadence sensor paired writes 0s)."""
+    highest = _max(values) if values is not None else None
+    return highest if highest else None
+
+
+def gear_cadence(
+    time_s: Sequence[float], speed_mps: Sequence[float | None], development_m: float
+) -> tuple[float | None, float | None]:
+    """(average, maximum) cadence of a fixed gear from the recorded speed: one
+    pedal turn per `development_m`, the rider never coasting (a track bike).
+    The average is over the moving time, like a measured cadence skipping 0s."""
+    if development_m <= 0:
+        return None, None
+    weights = sample_weights(list(time_s))
+    moving = [(v, w) for v, w in zip(speed_mps, weights) if v is not None and v >= MOVING_SPEED_MPS]
+    total = sum(w for _, w in moving)
+    if not total:
+        return None, None
+    rpm = 60 / development_m
+    return sum(v * w for v, w in moving) / total * rpm, max(v for v, _ in moving) * rpm
 
 
 def elevation_gain(altitudes: list[float | None]) -> float | None:
